@@ -110,4 +110,4 @@ py "<MMDKit>/scripts/ue_run.py" "<project.toml>" <步骤> --dry-run
 | 8.9 | `[style_overrides.render] output_fps = 60` 后 `render` | 队列里「使用自定义帧率」打开，值是 60 |
 
 在 UE 5.8 上实测过 8.1～8.9（两个角色、4892 帧、30 fps 序列）。8.9 只核对了队列设置，没有渲染。
-`bake --save` 和 `shots --save` 的存盘没有单独实测。
+后台保存关卡已实测。`bake --save` 和 `shots --save` 用的是同一个保存函数，没有单独实测。

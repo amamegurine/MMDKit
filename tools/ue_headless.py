@@ -4,9 +4,10 @@
 #   python tools/ue_headless.py <project.toml> <步骤> [步骤的选项]
 #   python tools/ue_headless.py <project.toml> --job "record --actor=Miku" --job "record --actor=Miku_B"      同时跑几个
 #   加 --timeout=20（分钟）；加 --print 只看命令不启动
-# 必须在后台跑的步骤：record、stills（要固定步长逐帧播放）。bake、physics、shots、preflight 也可以这样跑。
-# 会写进工程的步骤（bake，以及加了 --save 的 physics / shots / preflight）：工程正开着编辑器时拒绝启动，也不允许几个同时跑。
-# 不接受 render / go：渲染由人在编辑器里点。
+# 必须在后台跑的步骤：record、stills（要固定步长逐帧播放）。其余步骤在编辑器里或后台跑都可以。
+# 会写进工程的步骤（materials / camera / lighting / focus / post / bake / render / go，以及加了 --save 的 physics / shots / preflight）：
+#   工程正开着编辑器时拒绝启动，也不允许几个同时跑。加 --dry-run 就不算写。
+# render / go 只排队：要先设 render.save_queue_asset = true，队列存成资产，由人在「影片渲染队列」里载入再点渲染。
 #
 # 配置（project.toml，可选）：
 #   [headless]
@@ -29,12 +30,15 @@ sys.path.insert(0, ROOT)
 
 from mmdkit.config.loader import load_project          # noqa: E402
 
-ALLOWED = {"check", "character", "shots", "physics", "bake", "record", "stills", "preflight"}
-DRAW = {"stills"}                                       # 需要显卡画图的步骤；其余用 -nullrhi
+BUILD = {"materials", "camera", "lighting", "focus", "post"}      # 总会写工程的制作步骤（除非 --dry-run）
+QUEUE = {"render", "go"}                                          # 只排队，不启动渲染
+ALLOWED = {"check", "character", "shots", "physics", "bake", "record", "stills", "preflight"} | BUILD | QUEUE
+DRAW = {"stills", "materials", "post", "preflight", "go"}         # 需要显卡画图或编译着色器的步骤；其余用 -nullrhi
 # -ExecCmds 里不能有空格和逗号（UE 5.8 实测：脚本路径带空格时，加引号也不执行），所以路径和代码都放在环境变量里
 BOOT = "exec(__import__('os').environ['MMDKIT_BOOT'])"
 BOOT_CODE = "import os, runpy; runpy.run_path(os.environ['MMDKIT_RUN'], run_name='__main__')"
-SAVES = {"bake", "physics", "shots", "preflight"}
+WRITES = {"bake"} | BUILD | QUEUE                                  # 不加 --save 也会写工程
+SAVES = {"physics", "shots", "preflight"}                         # 加了 --save 才写
 
 
 def find_uproject(cfg):
@@ -117,8 +121,10 @@ def main(argv):
     if not rest or (len(rest) < 2 and not opts["job"]):
         print("用法：python tools/ue_headless.py <project.toml> <步骤> [选项]，或 --job \"步骤 选项\" 重复几次"); return 2
     project = os.path.abspath(rest[0]).replace("\\", "/"); cfg = load_project(project); jobs = [job_args(j) for j in opts["job"]] + ([job_args(rest[1:])] if len(rest) > 1 else [])
-    up = find_uproject(cfg); h = cfg.get("headless") or {}; saving = [j for j in jobs if "--dry-run" not in j and (j[0] == "bake" or (j[0] in SAVES and "--save" in j))]
-    if saving and len(jobs) > 1: raise SystemExit("bake 和带 --save 的步骤只能单独跑（几个进程同时存一个工程会互相覆盖）")
+    up = find_uproject(cfg); h = cfg.get("headless") or {}; saving = [j for j in jobs if "--dry-run" not in j and (j[0] in WRITES or (j[0] in SAVES and "--save" in j))]
+    if any(j[0] in QUEUE and "--dry-run" not in j for j in jobs) and not cfg.get("render.save_queue_asset", False, "style"):
+        raise SystemExit("后台排的队列在退出后就没了：先在 [style_overrides.render] 写 save_queue_asset = true，队列会存成 <content_root>/MRQ_<项目名>")
+    if saving and len(jobs) > 1: raise SystemExit("会写工程的步骤只能单独跑（几个进程同时存一个工程会互相覆盖）")
     if not opts["print"]:
         pids = editors_with(up)
         if saving and pids is None: raise SystemExit("查不到有没有编辑器开着这个工程，不敢写入；请在编辑器里运行这个步骤")

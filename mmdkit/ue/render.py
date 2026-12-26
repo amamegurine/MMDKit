@@ -27,7 +27,7 @@ def _job_settings(job, cfg, R, rng, out_dir, report):
     set_prop(o, "override_existing_output", True, report)
     set_prop(o, "use_custom_playback_range", bool(rng), report)
     if rng:
-        # 本工具的范围是半开区间 [起, 止)；custom_end_frame 是否包含结束帧官方未写明，默认按「不包含」，见 render.custom_end_inclusive
+        # 本工具的范围是半开区间 [起, 止)；UE 5.8 实测（2026-12-27 渲染日志）：custom_end_frame 不包含，两个值都按序列帧率算，和 output_frame_rate 无关
         cs, ce = custom_range(rng[0], rng[1], cfg.require("timing.frame_range"), bool(R.get("custom_end_inclusive", False)))
         set_prop(o, "custom_start_frame", cs, report); set_prop(o, "custom_end_frame", ce, report)
     dp = cfgj.find_or_add_setting_by_class(unreal.MoviePipelineDeferredPassBase)

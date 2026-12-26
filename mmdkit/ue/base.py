@@ -27,7 +27,10 @@ def save_current_level(report):
     """保存包含新建/修改 Actor 的当前关卡。"""
     try:
         report.action("保存当前关卡")
-        ok = unreal.EditorLoadingAndSavingUtils.save_current_level()
+        if "-unattended" in unreal.SystemLibrary.get_command_line().lower():     # 后台启动时 EditorLoadingAndSavingUtils 直接返回失败（UE 5.8 实测），要用这个
+            ok = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
+        else:
+            ok = unreal.EditorLoadingAndSavingUtils.save_current_level()
     except Exception as e:
         report.error(f"保存当前关卡失败：{type(e).__name__}: {e}")
         return False

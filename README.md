@@ -61,6 +61,17 @@
 
 完整顺序和每一步的检查点见 [制作流程](docs/workflow.md)。
 
+## 交给 agent 做
+
+仓库自带 `AGENTS.md` 和一个 skill（`.claude/skills/mmd-video`）。在仓库文件夹里打开 Claude Code，然后说：
+
+```text
+用 mmd-video 做一支视频。UE 工程在 <路径>，模型、动作、镜头、音频在 <路径>。
+```
+
+别的 agent 会读 `AGENTS.md`，里面指向同一份流程。
+它会在几个关键处停下来给你看结果，做到排好渲染队列为止，不会自己启动正式渲染。
+
 ## 步骤
 
 `ue_run.py <project.toml> <步骤>`：

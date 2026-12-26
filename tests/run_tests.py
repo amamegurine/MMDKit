@@ -1786,8 +1786,21 @@ class TestUeHeadless(_TempDir):
 
     def test_job_args(self):
         self.assertEqual(ue_headless.job_args("record --actor=Miku"), ["record", "--actor=Miku"])
-        for bad in ("render", "go", "materials", "", "record --actor=a|b"):
+        for bad in ("Render", "quit", "", "record --actor=a|b"):
             with self.assertRaises(SystemExit, msg=bad): ue_headless.job_args(bad)
+
+    def test_queue_needs_saved_asset(self):
+        for step in ("render", "go"):
+            with self.assertRaises(SystemExit): self.run_main([step])                       # 队列没有存成资产，退出后就没了
+            self.assertEqual(self.run_main([step, "--dry-run"])[0], 0)
+        with open(self.project, "a", encoding="utf-8") as fh: fh.write("[style_overrides.render]\nsave_queue_asset = true\n")
+        self.assertEqual(self.run_main(["go"]), (0, [["go"]]))
+        with self.assertRaises(SystemExit): self.run_main(["go"], [123])
+
+    def test_build_steps_write(self):
+        for step in ("materials", "camera", "lighting", "focus", "post"):
+            with self.assertRaises(SystemExit): self.run_main([step], [123])                # 编辑器开着这个工程
+            self.assertEqual(self.run_main([step, "--dry-run"], [123])[0], 0)
 
     def test_find_uproject(self):
         self.assertEqual(ue_headless.find_uproject(self.cfg), os.path.abspath(self.uproject))
