@@ -1,50 +1,70 @@
-# MMDKit · UE_MMD_Template
+English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
-在 Unreal Engine 5.8 里做 MMD 视频的 Python 工具包：读 PMX 和 VMD，按配置生成材质、镜头、灯光和后期，录制并烘焙头发裙子的物理，检查后排好渲染队列。
+# MMDKit
 
-![UE](https://img.shields.io/badge/Unreal%20Engine-5.8-0E1128?logo=unrealengine)
-![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.10%2Btomli-3776AB?logo=python&logoColor=white)
-![Dependencies](https://img.shields.io/badge/dependencies-stdlib%20only-2ea44f)
+MMDKit is a Python toolkit for making MMD videos in Unreal Engine 5.8.
 
-状态：0.x，接口随时会改。只在 Windows + UE 5.8 上用过。
+It reads PMX models and VMD cameras, builds materials, lights, camera and post effects from a config file, records and bakes the hair and skirt physics, checks the result, and fills the Movie Render Queue.
 
-## 功能
+> [!NOTE]
+> Still in development. The config format may change between versions. Log messages, comments and the files in `docs/` are in Chinese only.
 
-- 材质、灯光、后期、渲染参数都写在 TOML 里，换一个风格文件就换一种画面。
-- 写入前先算计划，`--dry-run` 只看计划；重复运行不会重复创建。
-- 头发、裙子的物理可以录下来，检查抖动和穿手臂，再写成固定动画；随时切回实时物理。
-- 某个镜头的物理出问题时，只重录这个镜头，在镜头切换处接上。
-- 按镜头换角色、换场景、换主光方向。
-- 后台启动 UE，逐帧播放整首歌，录制或出检查小图。
-- 只用 Python 标准库。
+## Supported versions
 
-不包含模型、动作、镜头、音乐，也不包含物理插件。
+| | Version | |
+|---|---|---|
+| System | Windows x64 | Tested on Windows 11 |
+| Unreal Engine | 5.8 | Tested on 5.8.3 and 5.8.4. Other versions are not supported |
+| Python | 3.11 or later | Tested on 3.11 and 3.12. 3.10 also works with `pip install tomli`. Inside Unreal the bundled Python is used |
+| Model | PMX 2.0 / 2.1 | For the material data. The mesh itself is imported into Unreal as a binary FBX 7.x |
+| Camera | VMD | 30 fps, converted to the frame rate of the sequence |
+| Hair and skirt physics | A plugin that runs in the Post Process Animation Blueprint | Tested with [Miyura](https://github.com/amamegurine/Miyura) only. Not needed if the motion is already baked |
+| ffmpeg | Any recent build | Optional, for joining the frames into a video |
 
-## 环境
+Unreal plugins to enable: Python Editor Script Plugin, Editor Scripting Utilities, Sequencer Scripting, Movie Render Queue.
 
-| 需要 | 说明 |
-|---|---|
-| Unreal Engine 5.8 | 启用 Python Editor Script Plugin、Editor Scripting Utilities、Sequencer Scripting、Movie Render Queue |
-| Python 3.11+ | 离线工具用；3.10 需要 `pip install tomli` |
-| ffmpeg | 可选，合成视频用 |
+- [Features](#features)
+- [Quick start](#quick-start)
+- [Using it with an agent](#using-it-with-an-agent)
+- [Steps](#steps)
+- [Offline tools](#offline-tools)
+- [Config](#config)
+- [Known issues](#known-issues)
+- [Tests](#tests)
+- [Related projects](#related-projects)
+- [License](#license)
 
-## 快速开始
+## Features
 
-1. 复制 `projects/_template` 为 `projects/<歌名>`，填 `project.toml`。
-2. 离线检查：
+- Materials, lights, post effects and render settings live in TOML files. Swap the style file to change the look
+- `--dry-run` shows what a step would change before it writes anything. Running a step twice does not create duplicates
+- Hair and skirts are recorded from the live physics, checked for sudden jumps and for strands passing through the arms, then written to a normal animation. You can switch back to live physics at any time
+- If the physics fails in one shot, record only that shot again and splice it in at the camera cut
+- Change characters, sets and key light direction from shot to shot
+- Unreal can run in the background to play the whole song, record it, or save small check pictures
+- Python standard library only
+
+Models, motions, cameras, music and the physics plugin are not included.
+
+## Quick start
+
+1. Copy `projects/_template` to `projects/<song>` and fill in `project.toml`.
+2. Check the config:
 
    ```bash
-   python tools/check_project.py projects/<歌名>/project.toml
+   python tools/check_project.py projects/<song>/project.toml
    ```
 
-3. 在 UE 的输出日志（Cmd）里运行各步骤，先加 `--dry-run`：
+3. Run the steps in Unreal, in the Output Log with the input set to Cmd. Look at the plan first:
 
    ```text
    py "<MMDKit>/scripts/ue_run.py" "<project.toml>" materials --dry-run
    py "<MMDKit>/scripts/ue_run.py" "<project.toml>" materials
    ```
 
-4. 用到 UE 物理时，录制、检查、烘焙：
+   Then do the same for `camera`, `lighting`, `focus` and `post`.
+
+4. If you use physics in Unreal, record, check and bake it. Close the editor before baking:
 
    ```bash
    python tools/ue_headless.py <project.toml> record
@@ -52,106 +72,107 @@
    python tools/ue_headless.py <project.toml> bake --save
    ```
 
-5. 运行 `go`，再到「影片渲染队列」里点「渲染（本地）」。
-6. 渲染完：
+5. Run `go`, then open Movie Render Queue and press Render (Local).
+6. Check the rendered frames and get the ffmpeg command:
 
    ```bash
    python tools/finish_frames.py <project.toml>
    ```
 
-完整顺序和每一步的检查点见 [制作流程](docs/workflow.md)。
+The full order, with what to check at each stage, is in [docs/workflow.md](docs/workflow.md) (Chinese).
 
-## 交给 agent 做
+## Using it with an agent
 
-仓库自带 `AGENTS.md` 和一个 skill（`.claude/skills/mmd-video`）。在仓库文件夹里打开 Claude Code，然后说：
+The repository comes with an `AGENTS.md` and a skill in `.claude/skills/mmd-video`. Open the folder in Claude Code and say:
 
 ```text
-用 mmd-video 做一支视频。UE 工程在 <路径>，模型、动作、镜头、音频在 <路径>。
+Use mmd-video to make a video. The Unreal project is at <path>, the model, motion, camera and music are at <path>.
 ```
 
-别的 agent 会读 `AGENTS.md`，里面指向同一份流程。
-它会在几个关键处停下来给你看结果，做到排好渲染队列为止，不会自己启动正式渲染。
+Other agents can read `AGENTS.md`, which points to the same instructions.
 
-## 步骤
+The agent stops a few times to show you the result, and ends when the render queue is ready. It does not start the final render by itself.
 
-`ue_run.py <project.toml> <步骤>`：
+## Steps
 
-| 步骤 | 作用 | 写入 |
+`ue_run.py <project.toml> <step>` in the editor, or `ue_headless.py <project.toml> <step>` in the background:
+
+| Step | What it does | Writes |
 |---|---|---|
-| `check` | 检查配置、PMX 材质清单和材质方案 | 否 |
-| `character` | 核对导入的角色：骨骼、材质槽、Morph、动画长度 | 否 |
-| `materials` | 渐变、母材质、实例、描边 | 是 |
-| `camera` | VMD 镜头、Camera Cuts、音频、动画轨 | 是 |
-| `lighting` | 角色灯、光照通道、按镜头变化 | 是 |
-| `focus` | 逐帧对焦 | 是 |
-| `post` | 后期盒子、边缘光、遮罩、接地影 | 是 |
-| `shots` | 按镜头换角色、换场景 | 是 |
-| `record` | 逐帧播放并录下骨骼（后台） | 只写缓存 |
-| `bake` | 把录制写成动画并切到固定动画 | 是 |
-| `physics` | 查看或切换固定动画 / 实时物理 | 切换时写 |
-| `stills` | 按顺序播放并出检查小图（后台） | 只写图片 |
-| `preflight` | 出片前体检 | 否 |
-| `render` | 排渲染队列 | 队列 |
-| `go` | 体检、排队、检查队列 | 队列 |
+| `check` | Checks the config, the PMX materials and the material plan | No |
+| `character` | Checks the imported character: bones, material slots, morphs, animation length | No |
+| `materials` | Ramps, master materials, instances, outlines | Yes |
+| `camera` | VMD camera, camera cuts, audio, animation track | Yes |
+| `lighting` | Character lights, lighting channels, changes per shot | Yes |
+| `focus` | Focus for every frame | Yes |
+| `post` | Post process volume, rim light, mask, contact shadow | Yes |
+| `shots` | Shows and hides characters and sets per shot | Yes |
+| `record` | Plays every frame and records the bones (background only) | Cache only |
+| `bake` | Writes the recording to an animation and switches to it | Yes |
+| `physics` | Shows or switches between baked and live physics | When switching |
+| `stills` | Plays the song and saves check pictures (background only) | Pictures only |
+| `preflight` | Checks everything before rendering | No |
+| `render` | Fills the render queue | Queue |
+| `go` | Preflight, queue, then checks the queue | Queue |
 
-`shots`、`bake`、`physics` 加 `--save` 才保存序列和关卡；`bake` 新建的动画总会存盘。
-任何步骤都不会启动正式渲染。
+`shots`, `bake` and `physics` only save the sequence and the level with `--save`. The animation made by `bake` is always saved.
+No step starts the final render.
 
-## 离线工具
+## Offline tools
 
-| 工具 | 作用 |
+| Tool | What it does |
 |---|---|
-| `tools/check_project.py` | 检查配置，输出材质方案 |
-| `tools/check_fbx.py` | 导入前检查角色 FBX |
-| `tools/ue_headless.py` | 后台启动 UE 跑步骤，可以同时跑几个 |
-| `tools/check_takes.py` | 找录制里的跳动和穿手臂，对比几条录制 |
-| `tools/plan_key_light.py` | 按脸和镜头的朝向给每个镜头排主光 |
-| `tools/contact_sheet.py` | 把小图排成网页，标出偏暗的脸 |
-| `tools/finish_frames.py` | 检查渲染图片，打印 ffmpeg 命令 |
-| `tools/classify_ue_log.py` | 给 UE 日志里的着色器信息分类 |
-| `tools/ue_mcp_scan.py` | 通过 UE 自带的 MCP 服务查询编辑器功能（只读） |
+| `tools/check_project.py` | Checks the config and prints the material plan |
+| `tools/check_fbx.py` | Checks a character FBX before import |
+| `tools/ue_headless.py` | Runs steps in Unreal in the background, several at once if they only read |
+| `tools/check_takes.py` | Finds jumps and strands passing through the arms, compares recordings |
+| `tools/plan_key_light.py` | Picks a key light direction for each shot from the face and the camera |
+| `tools/contact_sheet.py` | Puts the check pictures on one page and marks dark faces |
+| `tools/finish_frames.py` | Looks for missing or broken frames and prints the ffmpeg command |
+| `tools/classify_ue_log.py` | Sorts the shader messages in an Unreal log |
+| `tools/ue_mcp_scan.py` | Asks the editor about its features through Unreal's MCP server (read only) |
 
-## 配置分三层
+## Config
 
-| 层 | 位置 | 内容 |
+| Layer | Where | Contents |
 |---|---|---|
-| 核心 | `mmdkit/` | 读文件、计算、操作 UE |
-| 风格 | `styles/*.toml` | 渐变、材质模型、分类规则、灯光、后期、渲染参数 |
-| 项目 | `projects/<歌名>/project.toml` | 路径、UE 资产、骨骼名、帧率、选用的风格、这个模型的修正 |
+| Core | `mmdkit/` | Reads files, does the maths, talks to Unreal |
+| Style | `styles/*.toml` | Ramps, material models, sorting rules, lights, post effects, render settings |
+| Project | `projects/<song>/project.toml` | Paths, Unreal assets, bone names, frame rate, chosen styles, fixes for this model |
 
-合并规则见 [架构说明](docs/architecture.md)。
+More documents, all in Chinese:
 
-## 文档
+- [Workflow](docs/workflow.md)
+- [What to fill in for a new song, model or style](docs/new_project_checklist.md)
+- [Character import](docs/character_import.md)
+- [Architecture](docs/architecture.md)
+- [Extensions for Unreal 5.8](docs/ue58_extensions.md)
+- [Unreal 5.8 feature list](docs/ue58_features.md)
+- [Checklist for testing in Unreal](docs/ue_validation_checklist.md)
 
-- [制作流程](docs/workflow.md)
-- [新歌、新模型、新风格要填什么](docs/new_project_checklist.md)
-- [角色导入要求](docs/character_import.md)
-- [架构说明](docs/architecture.md)
-- [UE 5.8 扩展：排线、清漆、灯光图案、调色](docs/ue58_extensions.md)
-- [UE 5.8 功能清单](docs/ue58_features.md)
-- [UE 验证清单](docs/ue_validation_checklist.md)
+## Known issues
 
-## 测试
+- Whole-number frame rates only, no 23.976 or 29.97
+- To record and bake, the motion has to be sampled at the same rate as `timing.fps`
+- Check pictures come from a scene capture and differ slightly from the final render
+- Without a VMD camera, list the cut frames in `camera.cuts`. Automatic detection misses cuts where the camera barely moves
+- The agent skill has not been used for a whole video yet
+
+## Tests
 
 ```bash
 python tests/run_tests.py
 ```
 
-不需要 UE。`mmdkit/ue/` 里的部分要按[验证清单](docs/ue_validation_checklist.md)在 UE 里检查。
+These run without Unreal. The code in `mmdkit/ue/` has to be checked in the editor with the [checklist](docs/ue_validation_checklist.md).
 
-## 已知限制
+## Related projects
 
-- 只支持整数帧率。
-- 录制和烘焙要求动作的采样帧率等于 `timing.fps`。
-- 物理插件要挂在网格体的 Post Process 动画蓝图上；目前只用一种插件实测过。
-- 小图来自场景捕捉，和最终渲染有细微差别。
-- 没有 VMD 镜头时，硬切帧要写在 `camera.cuts`；自动推断会漏掉机位变化很小的切换。
+- [Miyura](https://github.com/amamegurine/Miyura): physics for hair and skirts, with an Unreal plugin. This is the plugin the record and bake steps were tested with
+- [mmd-kinematics](https://github.com/amamegurine/mmd-kinematics): works out MMD bone poses from PMX and VMD files in plain Python, IK included, without opening Blender or Unreal. MMDKit does not depend on it
 
-## 素材
+## License
 
-模型、动作、镜头、音乐的权利归各自作者。使用前读各自的条款，投稿时写上署名。
-不要把这些文件提交到仓库。
+[MIT](LICENSE), for the code and documents in this repository.
 
-## 许可证
-
-[MIT](LICENSE)。只适用于本仓库的代码和文档，不包括你自己放进项目的素材。
+Models, motions, cameras and music belong to their authors. Read their terms before you use them, credit them when you publish, and do not commit the files to this repository.
