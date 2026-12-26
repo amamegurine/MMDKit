@@ -3,6 +3,7 @@
 #   要直接读 Camera Cuts 轨道（镜头的真实定义），相机朝向读关键帧，找不到关键帧的帧会报告。
 import unreal
 
+from ..timeline import split_at_cuts
 from .base import find_actor, find_binding
 
 
@@ -64,9 +65,11 @@ def camera_keys(binding):
     return {f: [vals[j][f] for j in range(6)] for f in vals[5] if all(f in vals[j] for j in range(6))}
 
 
-def per_frame_camera(seq, cams, report, frame_range):
+def per_frame_camera(seq, cams, report, frame_range, cuts=None):
     """返回 ({帧: 相机标签}, {帧: [x,y,z,roll,pitch,yaw]}, 镜头起始帧集合, 镜头结束帧集合)"""
-    sh = shots(seq, cams, report)
+    sh = split_at_cuts(shots(seq, cams, report), cuts)
+    if len(sh) == 1 and not cuts:
+        report.warn("整个序列只有一段镜头：如果中间有硬切，把切换帧写进 camera.cuts，否则对焦和灯光会在切换处插值，出高帧率时多出错误的画面")
     keys = {label: camera_keys(c["binding"]) for label, c in cams.items()}
     owner, pose, starts, ends = {}, {}, set(), set()
     miss = 0

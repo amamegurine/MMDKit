@@ -38,7 +38,7 @@ def run(cfg, report, dry_run):
     report.raise_if_errors("对焦")
     cams = camera_bindings(cfg, seq, report)
     fr = cfg.require("timing.frame_range")
-    owner, pose, starts, ends = per_frame_camera(seq, cams, report, fr)
+    owner, pose, starts, ends = per_frame_camera(seq, cams, report, fr, cfg.get("camera.cuts"))
     if not pose:
         report.error("没有读到任何相机逐帧关键帧（先跑 camera）")
     for label, c in cams.items():

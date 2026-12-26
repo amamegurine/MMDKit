@@ -245,6 +245,12 @@ class TestMatch(unittest.TestCase):
 
 
 class TestTimeline(unittest.TestCase):
+    def test_split_at_cuts(self):
+        from mmdkit.timeline import split_at_cuts
+        self.assertEqual(split_at_cuts([(0, 100, "Cam")], [19, 60, 0, 100, 200]), [(0, 19, "Cam"), (19, 60, "Cam"), (60, 100, "Cam")])
+        two = [(0, 50, "A"), (50, 100, "B")]
+        self.assertEqual(split_at_cuts(two, None), two); self.assertEqual(split_at_cuts(two, [50]), two)
+
     """timeline.py：有理数帧换算、镜头区间、音频段"""
     def test_integer_ratio_same_as_multiply(self):
         from mmdkit.timeline import shots_from_cuts, vmd_to_seq_frame
@@ -1471,6 +1477,11 @@ class TestKeylight(unittest.TestCase):
         self.assertGreater(front["face"], .5)
         side = keylight.plan_shot([((0, 1, 0), (1, 0, 0))])
         self.assertGreater(side["face"], .3, side); self.assertLess(side["yaw"], 0)
+
+    def test_toml_names_the_light(self):
+        plan = {166: dict(yaw=-52.0, pitch=-20.0)}
+        self.assertIn('"166" = { yaw = -52.0, pitch = -20.0 }', keylight.to_toml(plan))
+        self.assertIn('lights = ["Key"] }', keylight.to_toml(plan, "Key"))
 
     def test_prefer_side(self):
         for side in (1, -1):

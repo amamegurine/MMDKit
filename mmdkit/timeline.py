@@ -84,6 +84,15 @@ def check_shots(shots, min_frames=1):
     return out
 
 
+def split_at_cuts(shots, cuts):
+    """[(起, 止, 其他…)] 在 cuts（硬切帧号）处再切开。单相机的序列只有一段 Camera Cuts，镜头硬切要靠 camera.cuts 给出"""
+    out = []
+    for s in shots:
+        edges = [s[0]] + sorted(c for c in set(cuts or []) if s[0] < c < s[1]) + [s[1]]
+        out += [(a, b) + tuple(s[2:]) for a, b in zip(edges, edges[1:])]
+    return out
+
+
 def audio_section(offset_frames, duration_s, seq_fps, frame_range):
     """音频 Section 的 (起, 止, 文件内起始偏移帧)。区间半开、已裁剪到 frame_range。
     duration_s 未知（音频尚未导入）时传 None：止 = frame_range 止"""

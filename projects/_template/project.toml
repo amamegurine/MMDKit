@@ -91,7 +91,7 @@ vmd_fps = 30                       # VMD 的帧率（MMD 固定 30）；序列 6
 mmd_scale_cm = 8.0                 # 1 MMD 单位 = 8 cm（常用值，按模型实际身高核对）
 sensor_mm = [23.76, 13.365]
 cuts_removed = []                  # 故意合并掉的硬切帧号
-# cuts = [166, 194, 223]           # 不用 VMD 镜头时：手写硬切帧号，供换景、换段和主光检查使用
+# cuts = [166, 194, 223]           # 不用 VMD 镜头、或只有一台相机时必填：硬切帧号。对焦、灯光、换景、换段都靠它
 alternate_cameras = true
 # MMD → UE 坐标轴：二选一
 #  (a) 明确写出：axis = { ix = 0, sx = 1.0, iy = 2, sy = -1.0, roll_sign = 1.0 }

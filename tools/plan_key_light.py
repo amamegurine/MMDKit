@@ -105,7 +105,9 @@ def main(argv):
     for s, p in sorted(result.items(), key=lambda x: x[1]["face"])[:8]:
         print(f"  镜头起始帧 {s}（{p['actor']}）：yaw {p['yaw']:.0f}，pitch {p['pitch']:.0f}，"
               f"最差受光 {p['face']:.2f}，脸正对镜头 {p['seen']:.2f}")
-    text = keylight.to_toml(result)
+    follow = [x["label"] for x in cfg.style.get("lighting", {}).get("lights", []) if x.get("follow") == "camera"]
+    text = keylight.to_toml(result, follow[0] if follow else None)
+    if follow: print(f"主光：{follow[0]}（跟随镜头的灯里写在最前面的一盏）")
     if opt["--out"]:
         with open(opt["--out"], "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)

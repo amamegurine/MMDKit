@@ -2,7 +2,7 @@
 #   rig = "scene_only"：不建灯，只设置角色的光照通道
 #   rig = "lights"：按 [[lighting.lights]] 建灯；每盏灯 follow = "world"（固定方向/位置）或 "camera"
 #     （水平朝向逐帧跟随当前镜头 + 偏移；切镜帧常量插值，不在两镜头之间扫过去）
-#   shot_overrides：{ "镜头起始帧" = { yaw, pitch } } 单个镜头换角度
+#   shot_overrides：{ "镜头起始帧" = { yaw, pitch, lights = ["灯的标签"] } } 单个镜头换角度；不写 lights 时所有跟随镜头的灯都换成这个角度
 #   UE 5.8 扩展（每盏灯自己写，默认都没有）：
 #     shots = [{ start = 帧, blend = 过渡帧数, color = [r,g,b], intensity = 数 }]   按镜头换颜色和强度
 #     pulse = { start, period, amount, decay, every, from, to }                    跟拍子变亮（见 shotkeys.py）
@@ -162,7 +162,7 @@ def plan(cfg, report):
     cam_info = None
     if follow and seq is not None:
         cams = camera_bindings(cfg, seq, report)
-        cam_info = per_frame_camera(seq, cams, report, fr)
+        cam_info = per_frame_camera(seq, cams, report, fr, cfg.get("camera.cuts"))
         if not cam_info[1]:
             report.error("跟随镜头的灯需要相机逐帧关键帧，但一帧都没读到（先跑 camera）")
     mpc_cfg = S.get("key_direction_mpc")
@@ -229,7 +229,7 @@ def apply(cfg, p, report):
                     continue
                 if f in starts or shot_start is None: shot_start = f
                 yo, po = float(L.get("yaw", 0.0)), float(L.get("pitch", -45.0))
-                if shot_start in overrides:
+                if shot_start in overrides and L["label"] in (overrides[shot_start].get("lights") or [L["label"]]):
                     yo, po = float(overrides[shot_start].get("yaw", yo)), float(overrides[shot_start].get("pitch", po))
                 y = pose[f][5] + yo
                 y = y if f in starts else _unwrap(prev, y); prev = y

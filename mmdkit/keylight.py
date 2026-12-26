@@ -48,5 +48,7 @@ def plan_shot(samples, prefer_side=0, yaws=YAWS, pitches=PITCHES):
     return dict(yaw=float(best[1]), pitch=float(best[2]), face=best[3], seen=best[4])
 
 
-def to_toml(plan):
-    return "[style_overrides.lighting.shot_overrides]\n" + "".join(f'"{s}" = {{ yaw = {p["yaw"]:.1f}, pitch = {p["pitch"]:.1f} }}\n' for s, p in sorted(plan.items()))
+def to_toml(plan, light=None):
+    """light：主光的标签。写上以后只有它按镜头换角度，补光不动"""
+    only = f', lights = ["{light}"]' if light else ""
+    return "[style_overrides.lighting.shot_overrides]\n" + "".join(f'"{s}" = {{ yaw = {p["yaw"]:.1f}, pitch = {p["pitch"]:.1f}{only} }}\n' for s, p in sorted(plan.items()))
