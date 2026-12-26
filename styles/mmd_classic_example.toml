@@ -1,0 +1,88 @@
+# mmd_classic_example — 示例：尽量沿用 PMX 原始数据的「原生 MMD」取向
+# 只是示例，不是默认风格。用来演示：Toon 用作者的贴图、颜色用 PMX Diffuse/Ambient、Edge 按 PMX 标记。
+# 和 MMD 本体的画面不会逐像素一致（UE 的光照模型不同），目的是「尊重模型作者的设定」。
+
+[meta]
+description = "原生 MMD 取向：PMX Toon / Diffuse / Ambient / Sphere / Edge 全部按模型原样使用"
+
+[shading]
+use_pmx_diffuse  = true      # BaseTint ← PMX Diffuse
+use_pmx_ambient  = 0.25      # AmbientAdd ← PMX Ambient × 0.25（UE 里没有 MMD 那种「环境色常亮」，用少量自发光近似）
+use_pmx_specular = false
+sphere           = "pmx"
+sphere_strength  = 1.0
+edge             = "pmx"     # 只给 PMX 勾了 Edge 的材质描边，粗细 = edge_size × edge_cm_per_unit
+edge_cm_per_unit = 0.08
+
+
+[pmx_toon_ramp]              # PMX Toon 贴图 → 渐变的采样方式（axis 需在 UE 里目视确认）
+type = "texture"
+axis = "v_top_lit"
+samples = 17
+
+[ramps.white]                # 共享 Toon（toon01~10）找不到文件时的退路：不加阴影
+type = "points"
+points = [[0.0, [1, 1, 1]], [1.0, [1, 1, 1]]]
+
+[models.mmd_toon]
+group = "MMDToon"
+master = "toon"
+toon = { diffuse_ramp = "pmx", pmx_fallback = "white", include_shadow = true, indirect_scale = 0.5, specular_indirect_scale = 0.0 }
+features = { sphere = true }
+params = { Roughness = 0.6, Specular = 0.2, SelfLit = 0.0 }
+
+[classify]
+fallback = "mmd_toon"
+rules = []
+
+[lighting]
+rig = "lights"
+character_channels = [0]     # 不分通道：角色和场景用同一套灯
+[[lighting.lights]]
+label = "MMD_Light"
+type = "directional"
+follow = "world"
+yaw = 135.0                  # 世界空间固定方向（示例值，按场景调整）
+pitch = -45.0
+intensity = 3.0
+temperature = 6500
+channels = [0]
+cast_shadows = true
+source_angle = 0.5
+
+[post]
+fringe = 0.0
+motion_blur_amount = 0.5
+[post.exposure]
+method = "manual"
+bias = 0.0
+[post.bloom]
+method = "standard"
+intensity = 0.5
+threshold = 1.0
+[post.rim]
+enabled = false
+[post.contact_shadow]
+enabled = false
+[post.focus]
+mode = "off"
+[post.matte]
+enabled = false
+
+[render]
+resolution = [1920, 1080]
+format = "png"
+temporal_samples = 8
+spatial_samples = 1
+aa = "none"
+engine_warmup = 32
+render_warmup = 32
+render_warmup_frames = true
+camera_cut_warmup = true
+shutter_timing = "center"
+shutter_angle = 180.0
+cinematic_quality = true
+lod_zero = true
+texture_streaming = "disabled"
+extra_passes = []
+[render.cvars]

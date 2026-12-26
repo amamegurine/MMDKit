@@ -1,0 +1,112 @@
+# 新 MV 项目配置模板 —— 复制整个 _template 文件夹，改名为项目名，再逐项填写
+# 带「必填」的项不填，配置检查（python tools/check_project.py <本文件>）会报错。
+# 路径写法：Windows 路径用单引号 '...'（TOML 单引号里反斜杠不转义）；${a.b} 引用本文件里的其他值。
+
+[project]
+name = ""                          # 必填：项目名（只用于日志和缓存文件名）
+read_only = false                  # true = 所有写 UE 资产的脚本都拒绝执行（审阅/参考用）
+description = ""
+
+[paths]
+model_dir = ''                     # 必填：PMX 所在文件夹
+pmx = '${paths.model_dir}\model.pmx'   # 必填：PMX 文件
+texture_search = []                # 额外贴图文件夹（例如 MMD 的 Data 文件夹，用于共享 toon01~10.bmp）
+kit_dir = ''                       # 生成的 CSV / EXR 等中间文件放哪（建议项目文件夹\ue_assets）
+cache_dir = ''                     # 骨骼采样等缓存（建议项目文件夹\render\cache）
+camera_vmd = ''                    # 镜头 VMD（不用 VMD 镜头就留空）
+audio = ''
+output_dir = ''                    # 渲染输出
+
+[ue]
+project = ''                       # .uproject 所在文件夹
+map = ""                           # 关卡名（只用于检查当前打开的关卡对不对）
+content_root = "/Game/MMD/<模型>"   # 必填
+material_dir = "/Game/MMD/<模型>/Materials"
+instance_dir = "/Game/MMD/<模型>/Materials/Instances"
+texture_dir = "/Game/MMD/<模型>/Textures"
+asset_prefix = "MMD"               # 母材质命名 M_<prefix>_<group>
+skeletal_mesh = ""                 # 必填：骨骼网格体资产路径，例如 /Game/MMD/<模型>/<网格体>
+animation = ""                     # 动画资产路径（明确写出，不要让脚本去文件夹里猜）
+sequence = ""                      # 必填：Level Sequence 路径
+startup_flags = []                 # 例如 ["-nomaterialtranslationddc"]（UE-388460：Toon 着色丢失的规避）
+
+# 场景对象定位：label（Actor 标签）/ label_regex / tag（Actor Tag）/ path（对象路径）/ mesh（骨骼网格体资产）
+# 只能匹配到 1 个，0 个或多个都会报错 —— 不会按场景顺序取「第一个」
+[actors]
+character = { label = "" }         # 必填
+cameras = []                       # 用 VMD 镜头时：两台以上交替（例如 ["Cam_A", "Cam_B"]）
+post_volume = ""                   # 后期盒子的标签（需要后期设置时必填）
+
+[ground]                           # 接地影的地面（开了接地影必须写 mode；没有默认值，不会按正则猜）
+mode = "off"                       # fixed_height（配 z = 世界 Z）/ actor（配 actor = { label = "..." }，必须唯一）/ trace（逐帧向下射线）/ off
+# z = 0.0
+# actor = { label = "SM_Floor" }
+# 射线模式可选：start_above_cm = 150, max_distance_cm = 1000, channel = "visibility", exclude_label_regex = "(?i)marking", max_jump_cm = 30
+
+[bones]                            # 不同模型/导出方式骨骼名不同：按优先级列多组，第一组全找到就用它
+head = "頭"
+neck = "首"
+eyes = [["目_L", "目_R"], ["左目", "右目"]]
+feet = [["足首_L", "足首_R"], ["左足首", "右足首"]]
+index_fingers = [["人指３_L", "人指３_R"], ["左人指３", "右人指３"]]
+
+[character_import]                 # 角色导入检查（tools/check_fbx.py 离线；ue_run.py <配置> character 在 UE 里）。全部可选
+fbx = ''                           # 导入 UE 用的 FBX 路径（离线检查用；命令行也可以直接给）
+require_morphs = false             # true = FBX / 网格体没有 Morph Target 就报错（表情靠 Morph 做的项目才开）
+short_animation = "warn"           # 动画比序列短时：warn / error（camera.hold_last_frame = true 时播完定格最后一帧）
+
+# 按镜头换人、换场景（ue_run.py <配置> shots）。不需要就整段删掉
+# [switch]
+# hide = ["Miku", "Miku_B"]                    # 角色：隐藏 / 显示；隐藏时动作和物理照常推进
+# park = ["Set_Castle", "Set_Street"]          # 场景根物体：不出场时降到地下（根和子物体都要是「可移动」）
+# park_z = -100000.0
+# shots = [ { start = 0, show = ["Miku", "Set_Castle"] },
+#           { start = 240, show = ["Miku_B", "Set_Street"] } ]
+
+# 头发 / 裙子物理的录制和烘焙（record → check_takes → bake，见 docs/workflow.md §5）。物理要挂在网格体的 Post Process 动画蓝图上
+# [physics]
+# main_take = "main"                           # 整首歌的那条录制
+# [[physics.actors]]
+# label = "Miku"                               # 关卡里角色的标签
+# animation = "/Game/MMD/<模型>/A_Dance"       # 原来的动画，不会被改动
+# baked = "/Game/MMD/<模型>/A_Dance_Baked"     # 烘焙结果写到这里
+# bones = ["Tail", "スカート"]                 # 受物理影响的骨骼名前缀（头发、裙子、领带……）
+# strands = ['Tail_(?P<n>\d+)_L', 'Tail_(?P<n>\d+)_R']      # 可选：哪些骨骼连成一束；不写就按名字里的数字猜
+# takes = [ { start = 1354, end = 1393, take = "fix1" } ]     # 可选：这些镜头改用另一条录制，[start, end)
+
+# 后台启动 UE（tools/ue_headless.py）。全部可选
+# [headless]
+# editor = 'C:\Program Files\Epic Games\UE_5.8'
+# map = "/Game/Stage/L_Show"                   # 要打开的关卡；不写就用工程默认关卡
+# max_parallel = 3                             # 最多同时开几个
+# affinity = 0                                 # CPU 掩码，0 = 不限制
+
+[timing]
+fps = 30                           # 必填：只支持整数帧率（24/25/30/60…）
+frame_range = [0, 0]               # [起, 止)，止 = 最后一帧 + 1
+audio_offset_frames = 0            # 音频文件第 0 秒对齐到序列第 (起 + N) 帧；负数 = 剪掉音频开头 |N| 帧。只移动音频
+
+[camera]
+vmd_fps = 30                       # VMD 的帧率（MMD 固定 30）；序列 60fps 时镜头按有理数换算
+mmd_scale_cm = 8.0                 # 1 MMD 单位 = 8 cm（常用值，按模型实际身高核对）
+sensor_mm = [23.76, 13.365]
+cuts_removed = []                  # 故意合并掉的硬切帧号
+# cuts = [166, 194, 223]           # 不用 VMD 镜头时：手写硬切帧号，供换景、换段和主光检查使用
+alternate_cameras = true
+# MMD → UE 坐标轴：二选一
+#  (a) 明确写出：axis = { ix = 0, sx = 1.0, iy = 2, sy = -1.0, roll_sign = 1.0 }
+#  (b) 校准：在 MMD 里记下几帧的头骨位置，脚本在 UE 里逐个对比，自动选误差最小的轴向
+# calibration = [[300, [0.0, 16.0, 0.0]], [900, [0.0, 16.0, 0.0]]]
+
+[style]
+profiles = []                      # 必填：要用的 Style Profile（styles/ 里的文件名，可多个按顺序叠加）
+
+# 只对本项目生效的风格覆盖（写法和 Style Profile 一样）
+[style_overrides]
+
+# 单个材质的修正：match 条件见 docs/architecture.md §4；set 可改 model / params / textures / blend /
+#   two_sided / outline / tags / allow_coincident_two_sided
+# 例：
+# [[material_overrides]]
+# match = { name = "髪" }
+# set = { model = "hair", textures = { normal = "efeito/hair/nmap.png" } }

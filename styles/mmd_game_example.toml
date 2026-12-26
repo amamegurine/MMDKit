@@ -1,0 +1,136 @@
+# mmd_game_example — 示例：MMD 模型 + 「UE 游戏感」的卡通渲染取向
+# 只是示例，不是默认风格。用来演示：保留贴图和 Sphere，但 Toon 换成自定义两段渐变；
+# 每个部位各有材质模型；按「种类」描边；屏幕空间边缘光；主光跟随镜头。
+
+[meta]
+description = "游戏感卡通：两段式赛璐璐、分部位材质、恒定宽度边缘光、主光跟随镜头"
+
+[shading]
+use_pmx_diffuse  = false
+use_pmx_ambient  = 0.0
+sphere           = "pmx"
+sphere_strength  = 0.3       # 保留 Sphere，但压低（游戏感更干净）
+edge             = "profile"
+
+[ramps.cel2]
+type = "step"
+step = 0.5
+soft = 0.01
+dark = [0.70, 0.62, 0.72]    # 暗面偏冷紫（色相偏移，不只是压暗）
+light = [1.0, 1.0, 1.0]
+
+[ramps.cel2_skin]
+type = "step"
+step = 0.52
+soft = 0.02
+dark = [0.86, 0.66, 0.66]
+light = [1.0, 1.0, 1.0]
+
+[models.face]
+group = "GameFace"
+master = "toon"
+toon = { diffuse_ramp = "cel2_skin", include_shadow = true, indirect_scale = 0.2, specular_indirect_scale = 0.0 }
+features = { sphere = true, world_normal_sphere = true }
+params = { Roughness = 0.7, Specular = 0.1, SelfLit = 0.05, FaceSphere = 0.0 }
+outline = { enabled = true, width = 0.08, darken = 0.3, color_source = "texture" }
+
+[models.body]
+group = "GameBody"
+master = "toon"
+toon = { diffuse_ramp = "cel2", include_shadow = true, indirect_scale = 0.2, specular_indirect_scale = 0.0 }
+features = { sphere = true }
+params = { Roughness = 0.5, Specular = 0.3, SelfLit = 0.0 }
+outline = { enabled = true, width = 0.10, darken = 0.3, color_source = "texture" }
+
+[models.accessory]
+group = "GameAccessory"
+master = "slab"
+features = { sphere = true, metal_lerp = true }
+params = { RoughMin = 0.15, RoughMax = 0.4, Metallic = 1.0, Specular = 0.5, SphereAdd = 0.4 }
+
+[classify]
+fallback = "body"
+rules = [
+  { match = { name_regex = "(?i)face|顔|eye|目|brow|眉|lash|まつ" }, model = "face" },
+  { match = { name_regex = "(?i)metal|tiara|jewel|crystal|acce|金属" }, model = "accessory" },
+]
+
+[lighting]
+rig = "lights"
+character_channels = [1]
+character_cast_cinematic_shadow = true
+[[lighting.lights]]
+label = "Char_Key"
+type = "directional"
+follow = "camera"
+yaw = 45.0
+pitch = -20.0
+intensity = 3.0
+temperature = 5600
+channels = [1]
+cast_shadows = true
+cinematic_shadows_only = true
+source_angle = 0.3
+indirect_intensity = 0.0
+[[lighting.lights]]
+label = "Char_Fill"
+type = "directional"
+follow = "world"
+yaw = -120.0
+pitch = -10.0
+intensity = 0.6
+temperature = 8000
+channels = [1]
+cast_shadows = false
+indirect_intensity = 0.0
+
+[post]
+fringe = 0.0
+motion_blur_amount = 0.25
+[post.exposure]
+method = "manual"
+bias = 0.0
+[post.bloom]
+method = "standard"
+intensity = 0.8
+threshold = 1.0
+[post.rim]
+enabled = true
+material = "M_MMD_RimPP"
+width_px = 2.5
+depth_threshold = 30.0
+depth_soft = 20.0
+strength = 0.6
+color_left = [1.0, 1.0, 1.0]
+color_right = [1.0, 1.0, 1.0]
+location = "before_dof"
+[post.contact_shadow]
+enabled = true
+strength = 0.3
+falloff = 1.6
+radius = 40.0
+lift_fade = 40.0
+min_scale = 0.45
+stride = 2
+[post.focus]
+mode = "off"
+[post.matte]
+enabled = false
+
+[render]
+resolution = [1920, 1080]
+format = "png"
+temporal_samples = 16
+spatial_samples = 1
+aa = "none"
+engine_warmup = 32
+render_warmup = 32
+render_warmup_frames = true
+camera_cut_warmup = true
+shutter_timing = "open"
+shutter_angle = 90.0
+cinematic_quality = true
+lod_zero = true
+texture_streaming = "disabled"
+extra_passes = []
+[render.cvars]

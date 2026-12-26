@@ -1,0 +1,118 @@
+# soft_pbr_example — 示例：连续 PBR、无 Toon、柔光（接近 Ray-MMD / sdPBR 的思路）
+# 只是示例，不是默认风格。用来演示：全部用 Slab（连续明暗），皮肤 SSS 加重，不描边，
+# 世界空间三点光，卷积泛光柔焦，可以作为「半写实」或「梦幻柔光」方向的起点。
+
+[meta]
+description = "连续 PBR：Slab + SSS，世界空间三点光，柔光泛光，无描边"
+
+[shading]
+use_pmx_diffuse  = true
+use_pmx_ambient  = 0.0
+sphere           = "off"     # PBR 取向：不用 MMD Sphere（反射交给 Lumen）
+edge             = "off"
+
+[models.skin]
+group = "PbrSkin"
+master = "slab"
+features = { sss = "profile" }
+params = { Roughness = 0.5, Specular = 0.35, SSSAmount = 0.6 }
+sss_profile = { name = "SP_Example_Skin", settings = "engine_default" }
+
+[models.fabric]
+group = "PbrFabric"
+master = "slab"
+features = { fuzz = true, metal_lerp = true }
+params = { RoughMin = 0.6, RoughMax = 0.9, Metallic = 0.0, Specular = 0.4, FuzzAmount = 0.5, FuzzRoughness = 0.6 }
+
+[models.hard]
+group = "PbrFabric"
+master = "slab"
+features = { fuzz = true, metal_lerp = true }
+params = { RoughMin = 0.1, RoughMax = 0.3, Metallic = 1.0, Specular = 0.5, FuzzAmount = 0.0 }
+
+[classify]
+fallback = "fabric"
+rules = [
+  { match = { name_regex = "(?i)face|body|skin|hand|顔|肌|手" }, model = "skin" },
+  { match = { name_regex = "(?i)metal|tiara|jewel|crystal|acce|金属" }, model = "hard" },
+]
+
+[lighting]
+rig = "lights"
+character_channels = [0]
+[[lighting.lights]]
+label = "Key"
+type = "rect"
+follow = "world"
+location = [250.0, -250.0, 300.0]
+yaw = 135.0
+pitch = -30.0
+intensity = 40.0             # cd（矩形光）
+temperature = 5000
+channels = [0]
+cast_shadows = true
+[[lighting.lights]]
+label = "Fill"
+type = "rect"
+follow = "world"
+location = [-300.0, -150.0, 200.0]
+yaw = 30.0
+pitch = -15.0
+intensity = 10.0
+temperature = 7000
+channels = [0]
+cast_shadows = false
+[[lighting.lights]]
+label = "Back"
+type = "spot"
+follow = "world"
+location = [0.0, 300.0, 350.0]
+yaw = -90.0
+pitch = -40.0
+intensity = 30.0
+temperature = 6500
+channels = [0]
+cast_shadows = false
+
+[post]
+fringe = 0.0
+motion_blur_amount = 0.5
+[post.exposure]
+method = "manual"
+bias = 0.5
+[post.bloom]
+method = "convolution"
+intensity = 1.0
+threshold = 0.5
+convolution_size = 1.0
+kernel = { size = 512, diffusion = 0.05, diff_radius = 0.04, star = 0.0 }
+[post.rim]
+enabled = false
+[post.contact_shadow]
+enabled = false
+[post.focus]
+mode = "bake_eyes"
+eye_front_cm = 2.0
+back_of_head_radius_cm = 9.0
+aperture_rule = [[60, 2.8], [0, 8.0]]
+dof_strength = 1.0
+[post.matte]
+enabled = false
+
+[render]
+resolution = [1920, 1080]
+format = "exr"
+temporal_samples = 16
+spatial_samples = 1
+aa = "none"
+engine_warmup = 32
+render_warmup = 64
+render_warmup_frames = true
+camera_cut_warmup = true
+shutter_timing = "center"
+shutter_angle = 180.0
+cinematic_quality = true
+lod_zero = true
+texture_streaming = "disabled"
+extra_passes = []
+[render.cvars]
