@@ -108,6 +108,7 @@ py "<MMDKit>/scripts/ue_run.py" "<project.toml>" <步骤> --dry-run
 | 8.7 | `shots` 连跑两次 | 第二次不增加绑定和轨道；换段帧和前一帧显示正确 |
 | 8.8 | `stills --frames=…` | 镜头和序列一致，画面里没有编辑器自带的物体 |
 | 8.10 | 单相机工程写 `camera.cuts` 后跑 `focus`、`lighting` | 每个硬切前一帧的对焦和灯光关键帧是「保持」；`shot_overrides` 按镜头生效 |
+| 8.11 | 填 `[[particles]]` 后跑 `particles --save`，再渲几帧 | 光点只在写的帧段里出现；从写的骨骼散出，原点附近没有一小团；`glint` 在物体表面，亮起后熄灭 |
 | 8.9 | `[style_overrides.render] output_fps = 60` 后 `render` | 队列里「使用自定义帧率」打开，值是 60 |
 
 在 UE 5.8 上实测过 8.1～8.9（两个角色、4892 帧、30 fps 序列）。8.9 渲过 4 段各 1 秒：每段 60 张，帧号连续。

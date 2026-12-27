@@ -63,6 +63,15 @@ short_animation = "warn"           # 动画比序列短时：warn / error（came
 # shots = [ { start = 0, show = ["Miku", "Set_Castle"] },
 #           { start = 240, show = ["Miku_B", "Set_Street"] } ]
 
+# Niagara 粒子（particles 步骤）。一组一段，不写就没有。三种：shed 从骨骼洒落 / glint 物体表面闪光 / release 开头喷一下再散落
+# 可以另外写 rate life size color intensity spread inherit speed curl gravity drag star twinkle warmup burst start seed，默认值见 mmdkit/particles.py
+# [[particles]]
+# name = "HairSparks"
+# kind = "shed"
+# actor = "Miku"                               # 关卡里角色的标签
+# bones = ["^Tail_1[0-9]_"]                    # 骨骼名的正则；不写 = 全部骨骼
+# ranges = [ [240, 360] ]                      # 出现的帧段（止不含），两头都放在镜头硬切上
+
 # 头发 / 裙子物理的录制和烘焙（record → check_takes → bake，见 docs/workflow.md §5）。物理要挂在网格体的 Post Process 动画蓝图上
 # [physics]
 # main_take = "main"                           # 整首歌的那条录制

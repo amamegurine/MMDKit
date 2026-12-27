@@ -32,12 +32,12 @@ from mmdkit.config.loader import load_project          # noqa: E402
 
 BUILD = {"materials", "camera", "lighting", "focus", "post"}      # 总会写工程的制作步骤（除非 --dry-run）
 QUEUE = {"render", "go"}                                          # 只排队，不启动渲染
-ALLOWED = {"check", "character", "shots", "physics", "bake", "record", "stills", "preflight"} | BUILD | QUEUE
+ALLOWED = {"check", "character", "shots", "particles", "physics", "bake", "record", "stills", "preflight"} | BUILD | QUEUE
 DRAW = {"stills", "materials", "post", "preflight", "go"}         # 需要显卡画图或编译着色器的步骤；其余用 -nullrhi
 # -ExecCmds 里不能有空格和逗号（UE 5.8 实测：脚本路径带空格时，加引号也不执行），所以路径和代码都放在环境变量里
 BOOT = "exec(__import__('os').environ['MMDKIT_BOOT'])"
 BOOT_CODE = "import os, runpy; runpy.run_path(os.environ['MMDKIT_RUN'], run_name='__main__')"
-WRITES = {"bake"} | BUILD | QUEUE                                  # 不加 --save 也会写工程
+WRITES = {"bake", "particles"} | BUILD | QUEUE                                  # 不加 --save 也会写工程
 SAVES = {"physics", "shots", "preflight"}                         # 加了 --save 才写
 
 
@@ -79,7 +79,7 @@ def command(cfg, uproject, args, work):
     if not os.path.isfile(exe): raise SystemExit(f"找不到 {exe}：在 [headless] editor 写引擎文件夹")
     return [exe, uproject] + ([h["map"]] if h.get("map") else []) + ["-ExecCmds=py " + BOOT] + (
         ["-RenderOffscreen"] if draw else ["-nullrhi"]) + ["-unattended", "-nosplash", "-NoSound", "-NoSourceControl", "-UseFixedTimeStep", f"-FPS={cfg.require('timing.fps')}",
-        f"-UserDir={work}", f"-abslog={os.path.join(work, 'ue.log')}"] + list(cfg.get("ue.startup_flags") or [])
+        f"-UserDir={work}", f"-abslog={os.path.join(work, 'ue.log')}"] + (["-EnablePlugins=NiagaraToolsets,ToolsetRegistry"] if args[0] == "particles" else []) + list(cfg.get("ue.startup_flags") or [])
 
 
 def start(cmd, project, args, work, affinity):
@@ -89,6 +89,12 @@ def start(cmd, project, args, work, affinity):
         import ctypes
         ctypes.windll.kernel32.SetProcessAffinityMask(ctypes.c_void_p(int(p._handle)), ctypes.c_size_t(int(affinity)))
     return p
+
+
+def particle_errors(text):
+    """粒子是存盘后才编译的，出错只写在日志里：挑出不重复的原因"""
+    if "LogNiagaraCompiler: Error" not in text: return []
+    return sorted(set(re.findall(r"error: ([^\r\n]+)", text))) or ["看日志里的 LogNiagaraCompiler"]
 
 
 def show(args, work, code, seconds):
@@ -101,6 +107,8 @@ def show(args, work, code, seconds):
         with open(res, encoding="utf-8") as fh: r = json.load(fh)
     except ValueError as e:
         print(f"  ✘ 结果文件读不了（{e}）。日志：{os.path.join(work, 'ue.log')}"); return False
+    if args[0] == "particles":
+        with open(os.path.join(work, "ue.log"), encoding="utf-8", errors="replace") as fh: r["items"] += [["error", f"粒子编译失败：{x}"] for x in particle_errors(fh.read())]
     for level, msg in r["items"]: print("  " + {"error": "✘ ", "warn": "⚠ "}.get(level, "") + msg)
     bad = sum(1 for level, _ in r["items"] if level == "error"); print(f"  {'✘ 错误 %d 个' % bad if bad else '完成'}，日志：{os.path.join(work, 'ue.log')}")
     return not bad

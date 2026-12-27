@@ -59,6 +59,36 @@ shadow = 0.6
 
 关掉 `grade` / `lens` / `local_exposure` 里的某一项，不会把后期盒子上已经写过的值改回去（和 `fringe`、`bloom` 的老规矩一样）。
 
+## 粒子（`particles` 步骤，写在 `project.toml` 里）
+
+```toml
+[[particles]]
+name = "HairSparks"
+kind = "shed"                         # shed 从骨骼洒落 / glint 物体表面闪光 / release 开头喷一下再散落
+actor = "Miku"                        # 关卡里角色的标签（shed、release）
+bones = ["^Tail_1[0-9]_", "^Skirt_5_"] # 骨骼名的正则；不写 = 全部骨骼
+ranges = [ [240, 360] ]               # 出现的帧段（止不含），两头放在镜头硬切上
+rate = 210.0                          # 每秒多少颗
+start = 110.0                         # 每段开头一次洒多少颗，切镜一开始就有
+gravity = 16.0                        # 厘米/秒²；正数往上飘
+
+[[particles]]
+name = "ShoeGlint"
+kind = "glint"
+mesh = "/Game/Props/SM_Shoe"
+location = [-690.0, 80.0, 75.0]       # 物体在世界里的位置、旋转（滚、俯、偏）、缩放
+rotation = [0.0, 0.0, 112.0]
+scale = [2.1, 2.1, 2.1]
+ranges = [ [120, 180] ]
+size = [16.0, 40.0]                   # 厘米
+```
+
+- 其余参数和默认值见 `mmdkit/particles.py`。不写 `[[particles]]` 时什么都不做。
+- 粒子放在序列里，关卡不改。每次运行都会整套重建，只动自己建的东西。
+- 搭建时需要引擎插件 NiagaraToolsets；`tools/ue_headless.py` 会自动加载，渲染时不需要。
+- 不要取样脸上的骨骼，光点会挡脸。
+- 近景里看不到裙摆，想在近景里也有光点就把头发整条写进 `bones`。
+
 ## 织纹和皮革颗粒（`toon` 和 `slab` 都能用，不需要 Adaptive）
 
 ```toml

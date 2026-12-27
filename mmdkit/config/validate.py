@@ -146,14 +146,15 @@ def validate(cfg, report=None):
                 r.error(f"lighting.lights[{i}].follow 不合法")
             if L.get("follow") == "camera" and not cams:
                 r.error(f"灯 {L.get('label')} 跟随相机，但项目没有 actors.cameras")
-    # 物理烘焙、按镜头换人换景
+    # 物理烘焙、按镜头换人换景、粒子
+    from ..particles import check as check_particles
     from ..physics import check as check_physics
     from ..switching import check as check_switch
     cuts = _get(P, "camera.cuts")
     if cuts is not None and (not isinstance(cuts, list) or any(isinstance(c, bool) or not isinstance(c, int) for c in cuts) or cuts != sorted(set(cuts))):
         r.error("camera.cuts 必须是递增的整数帧列表"); cuts = None
     cuts = set(cuts) if cuts else None
-    for errs, warns in (check_physics(P.get("physics"), fr, cuts), check_switch(P.get("switch"), fr, cuts)):
+    for errs, warns in (check_physics(P.get("physics"), fr, cuts), check_switch(P.get("switch"), fr, cuts), check_particles(P.get("particles"), fr, cuts)):
         for msg in errs: r.error(msg)
         for msg in warns: r.warn(msg)
     # 渲染

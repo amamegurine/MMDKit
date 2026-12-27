@@ -52,6 +52,7 @@ HL post
 
 - 没有镜头 VMD 时跳过 `camera`，相机由用户在序列里做好，并把硬切帧写进 `camera.cuts`。
 - 需要按镜头换人换景时填 `[switch]`，跑 `HL shots`，确认后 `HL shots --save`。
+- 需要粒子时填 `[[particles]]`，跑 `HL particles --dry-run`，确认后 `HL particles --save`。起止放在镜头硬切上，不要从脸上的骨骼散。
 
 **停**：`HL stills --every=300 --alone` 出十几张小图，再跑 `py -X utf8 tools/contact_sheet.py <小图文件夹>`，请用户看风格和构图。
 

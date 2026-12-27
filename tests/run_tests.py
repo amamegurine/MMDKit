@@ -1623,6 +1623,7 @@ from unittest import mock                                                       
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import contact_sheet                                                                                 # noqa: E402
 import ue_headless                                                                                   # noqa: E402
+from mmdkit import particles                                                                         # noqa: E402
 from mmdkit import switching                                                                         # noqa: E402
 
 
@@ -1711,6 +1712,31 @@ class TestSwitching(unittest.TestCase):
         self.assertEqual(switching.keys(self.SW, "S"), [(0, True), (20, False)])
 
 
+class TestParticles(unittest.TestCase):
+    OK = [dict(name="Hair", kind="shed", actor="Miku", bones=["^Tail"], ranges=[[0, 10], [20, 30]]),
+          dict(name="Shoe", kind="glint", mesh="/Game/SM", ranges=[[10, 20]]), dict(name="End", kind="release", actor="Miku", ranges=[[20, 30]])]
+
+    def test_check(self):
+        self.assertEqual(particles.check(None), ([], [])); self.assertEqual(particles.check(self.OK, [0, 30], {10, 20}), ([], []))
+        E, W = particles.check(self.OK, [0, 30], {10}); self.assertEqual(E, []); self.assertEqual(len(W), 1, W)      # 20 不是硬切：粒子会突然消失
+        self.assertTrue(particles.check(dict(name="A"))[0])
+        bad = [dict(name="头发", kind="shed", ranges=[[5, 5]]), dict(name="B", kind="rain", ranges=[[0, 1]]), dict(name="W", kind="shed", actor="A", warmup=1.0, ranges=[[0, 1]]), dict(name="C", kind="glint", mesh="/Game/SM", bones=["("], ranges=[[0, 40], [30, 50]]),
+               dict(name="C", kind="shed", actor="A", bones=["("], life=[2, 1], color=[1, 1], rate=-1, ranges=[]), "x"]
+        E = particles.check(bad, [0, 30])[0]
+        for word in ("英文", "止大于起", "缺 actor", "rain", "用不到", "超出", "重叠", "重复", "正则", "life", "三个数", "小于 0", "缺 ranges", "必须是表", "预热"): self.assertTrue(any(word in e for e in E), (word, E))
+        self.assertTrue(any("很慢" in w for w in particles.check([dict(self.OK[0], rate=9000)], [0, 30])[1]))
+
+    def test_defaults_and_bones(self):
+        q = particles.resolve(self.OK[1]); self.assertEqual((q["star"], q["scale"]), (1.0, [1.0, 1.0, 1.0])); self.assertEqual(particles.resolve(dict(self.OK[0], rate=5))["rate"], 5)
+        self.assertEqual(particles.pick_bones(["Hip", "Tail_2", "Tail_1"], ["^Tail"]), ["Tail_2", "Tail_1"]); self.assertEqual(particles.pick_bones(["A", "B"], None), ["A", "B"])
+
+    def test_expressions(self):
+        """CPU 粒子虚拟机不认识 smoothstep 等函数（UE 5.8 实测），写了整套粒子就编译不过"""
+        for p in self.OK:
+            for x in particles.expressions(particles.resolve(p)).values():
+                self.assertNotRegex(x, r"smoothstep|step\(|atan2|refract"); self.assertEqual(x.count("("), x.count(")"))
+
+
 class TestPhysicsExtraChecks(unittest.TestCase):
     ACTOR = dict(label="Miku", animation="/Game/A", baked="/Game/B", bones=["Hair"])
 
@@ -1772,6 +1798,10 @@ class TestLoadScene(_TempDir):
 
 
 class TestUeHeadless(_TempDir):
+    def test_particle_errors(self):
+        bad = "x LogNiagaraCompiler: Error: 1\n\tA.usf(0): error: VM does not have a valid operation for float smoothstep\n" * 2
+        self.assertEqual(ue_headless.particle_errors("LogNiagara: Display: ok"), []); self.assertEqual(ue_headless.particle_errors(bad), ["VM does not have a valid operation for float smoothstep"])
+
     def setUp(self):
         super().setUp()
         for exe in ("UnrealEditor.exe", "UnrealEditor-Cmd.exe"): self.text(f"engine/Engine/Binaries/Win64/{exe}")

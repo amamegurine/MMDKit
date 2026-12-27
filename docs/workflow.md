@@ -15,7 +15,7 @@
 | 1 准备 | 核对素材许可，建项目配置 | `tools/check_project.py` | 错误 0 |
 | 2 角色 | 导入角色和动作 | `tools/check_fbx.py`、`ue character` | 错误 0 |
 | 3 画面 | 材质、镜头、灯光、对焦、后期 | `ue materials` → `camera` → `lighting` → `focus` → `post` | 每步错误 0，重跑写调用 0 |
-| 4 场景 | 摆场景，按镜头换人换景 | `ue shots` | 切换都在镜头硬切处 |
+| 4 场景 | 摆场景，按镜头换人换景，加粒子 | `ue shots`、`ue particles` | 切换和粒子的起止都在镜头硬切处 |
 | 5 物理 | 录头发和裙子，检查，烘焙 | `后台 record` → `tools/check_takes.py` → `ue bake` | 检查退出码 0 |
 | 6 检查 | 整首歌抽帧看画面 | `后台 stills` → `tools/contact_sheet.py` | 没有黑脸、穿模、穿帮 |
 | 7 出片 | 体检、排队、手动渲染 | `ue go`，再点「渲染（本地）」 | 队列体检错误 0 |
@@ -124,5 +124,7 @@ python tools/finish_frames.py <project.toml>
 | 预览越播音乐越对不上 | 编辑器卡顿后引擎误判不同步，重放了音乐 | 按 `preflight` 的提示改 `DefaultEngine.ini`；不影响出片 |
 | 某些镜头脸是黑的 | 主光方向固定，角色转身就背光 | `tools/plan_key_light.py` |
 | 高帧率出片时，每次切镜前有一张糊掉或光不对的画面 | 单相机的序列里工具不知道哪里是硬切，对焦和灯光在切换处插值 | 写全 `camera.cuts`，重跑 `focus` 和 `lighting` |
+| 物体表面的闪光一颗都没有 | CPU 粒子读不了没开「允许 CPU 访问」的网格，只在日志里提示 | 用 `particles` 步骤建，它会复制一份可读的网格 |
+| 粒子聚在脸上 | 脸上的骨骼又多又密，取样全部骨骼时占了大半 | 在 `bones` 里只写头发、裙子、袖子 |
 | 换景时闪一下 | 切换帧不在镜头硬切上 | 对照 `ue shots` 的警告改起始帧 |
 | 头发根部对、发梢穿衣服 | 碰撞体没盖住衣服外轮廓 | 用只对头发生效的碰撞体，不要动衣服自己的 |

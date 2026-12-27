@@ -107,6 +107,7 @@ The agent stops a few times to show you the result, and ends when the render que
 | `focus` | Focus for every frame | Yes |
 | `post` | Post process volume, rim light, mask, contact shadow | Yes |
 | `shots` | Shows and hides characters and sets per shot | Yes |
+| `particles` | Niagara particles: shed from hair and skirts, glints on an object, a burst that scatters and fades | Yes |
 | `record` | Plays every frame and records the bones (background only) | Cache only |
 | `bake` | Writes the recording to an animation and switches to it | Yes |
 | `physics` | Shows or switches between baked and live physics | When switching |
@@ -116,6 +117,7 @@ The agent stops a few times to show you the result, and ends when the render que
 | `go` | Preflight, queue, then checks the queue | Queue |
 
 `shots`, `bake` and `physics` only save the sequence and the level with `--save`. The animation made by `bake` is always saved.
+`particles` only saves the sequence with `--save`; the particle assets are always saved. Building them needs the engine's NiagaraToolsets plugin. Background runs load it for you. Rendering does not need it.
 No step starts the final render.
 
 ## Offline tools
