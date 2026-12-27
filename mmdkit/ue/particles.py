@@ -62,7 +62,7 @@ def entries(path):
 
 
 def spark_material(folder, q, report):
-    """自发光叠加的小光点；Star = 1 时带十字星芒，Blink = 1 时按寿命亮起再熄灭（取样静态网格时 Niagara 里改颜色不起作用，UE 5.8 实测）"""
+    """自发光叠加的小光点；Star = 1 时带十字星芒，Blink = 1 时按寿命亮起再熄灭"""
     star, blink = float(q["star"]), 1.0 if q["kind"] == "glint" else 0.0
     path = f"{folder}/{MAT}"; sig = hashlib.sha1(SPARK.encode()).hexdigest()[:12] + "-rgb"
     if not graph_unchanged(path, sig):
@@ -73,7 +73,7 @@ def spark_material(folder, q, report):
         for n in ("UV", "Star", "Blink", "Age"): q = unreal.CustomInput(); q.set_editor_property("input_name", n); ins.append(q)
         g.set_editor_property("inputs", ins); g.set_editor_property("code", SPARK); g.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
         st, bl = X(unreal.MaterialExpressionScalarParameter, 200), X(unreal.MaterialExpressionScalarParameter, 280); st.set_editor_property("parameter_name", "Star"); bl.set_editor_property("parameter_name", "Blink")
-        pc = X(unreal.MaterialExpressionParticleColor, 350); b = X(unreal.MaterialExpressionMultiply, 200)      # 不用粒子的透明度：取样静态网格时它读出来总是 0（UE 5.8 实测）
+        pc = X(unreal.MaterialExpressionParticleColor, 350); b = X(unreal.MaterialExpressionMultiply, 200)      # 淡入淡出写在颜色里，不用粒子的透明度
         L = MEL.connect_material_expressions; ok = [L(X(unreal.MaterialExpressionTextureCoordinate, -150), "", g, "UV"), L(st, "", g, "Star"), L(bl, "", g, "Blink"), L(X(unreal.MaterialExpressionParticleRelativeTime, 420), "", g, "Age"), L(g, "", b, "A"), L(pc, "", b, "B"), MEL.connect_material_property(b, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)]
         if not all(ok): report.error(f"粒子材质有连线失败：{ok}")
         MEL.recompile_material(m); mark_graph(m, sig, report); save(m)
@@ -111,9 +111,8 @@ def build_system(folder, q, bones, material, report):
     if q["speed"] > 0: e.hlsl(SPAWN, "AddVelocity", "Velocity Speed", f"{q['speed']:.2f}*(0.35+0.65*rand(1.0))"); e.num(SPAWN, "AddVelocity", "Cone Angle", 180 if q["kind"] == "release" else 70)
     else: e.remove(SPAWN, "AddVelocity")
     e.vec(UPDATE, "GravityForce", "Gravity", (0, 0, q["gravity"])); e.num(UPDATE, "Drag", "Drag", q["drag"]); e.hlsl(UPDATE, "ScaleColor", "Scale RGB", X["fade"])
-    e.remove(UPDATE, "SolveForcesAndVelocity")
-    if q["curl"] > 0: c = e.add(UPDATE, MODS + "Update/Forces/V2/CurlNoiseForce"); e.num(UPDATE, c, "Noise Strength", q["curl"]); e.num(UPDATE, c, "Noise Frequency", 1.2)
-    e.add(UPDATE, MODS + "Solvers/SolveForcesAndVelocity")      # 求解必须在所有力之后。而且最后一定要增删一次模块：只改表达式不会重新编译（UE 5.8 实测，跑的还是模板的旧设置）
+    e.remove(UPDATE, "SolveForcesAndVelocity"); c = e.add(UPDATE, MODS + "Update/Forces/V2/CurlNoiseForce"); e.num(UPDATE, c, "Noise Strength", q["curl"]); e.num(UPDATE, c, "Noise Frequency", 1.2)
+    e.add(UPDATE, MODS + "Solvers/SolveForcesAndVelocity")      # 求解必须在所有力之后。卷曲噪声强度为 0 也要加：没有它时 ScaleColor 里的淡入淡出不起作用（UE 5.8 实测，原因未查）
     call("SetEmitterData", Emitter=dict(system=ref(s), emitterName=e.n), EmitterData=dict(propertyValues=json.dumps(dict(bDeterminism=True, RandomSeed=int(q["seed"])))))
     call("SetRendererData", Renderer=dict(system=ref(s), emitterName=e.n, rendererIndex=0), RendererData=dict(propertyValues=json.dumps(dict(Material=ref(unreal.load_asset(material).get_path_name()), bCastShadows=False))))
     if q["warmup"] > 0: call("SetSystemData", System=ref(s), SystemData=dict(propertyValues=json.dumps(dict(WarmupTime=float(q["warmup"]), WarmupTickDelta=1 / 30))))
