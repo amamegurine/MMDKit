@@ -5,7 +5,7 @@
 #   python tools/ue_headless.py <project.toml> --job "record --actor=Miku" --job "record --actor=Miku_B"      同时跑几个
 #   加 --timeout=20（分钟）；加 --print 只看命令不启动
 # 必须在后台跑的步骤：record、stills（要固定步长逐帧播放）。其余步骤在编辑器里或后台跑都可以。
-# 会写进工程的步骤（materials / camera / lighting / focus / post / bake / render / go，以及加了 --save 的 physics / shots / preflight）：
+# 会写进工程的步骤（materials / camera / lighting / focus / post / bake / render / go，以及加了 --save 的 physics / shots / cuts / preflight）：
 #   工程正开着编辑器时拒绝启动，也不允许几个同时跑。加 --dry-run 就不算写。
 # render / go 只排队：要先设 render.save_queue_asset = true，队列存成资产，由人在「影片渲染队列」里载入再点渲染。
 #
@@ -32,13 +32,13 @@ from mmdkit.config.loader import load_project          # noqa: E402
 
 BUILD = {"materials", "camera", "lighting", "focus", "post"}      # 总会写工程的制作步骤（除非 --dry-run）
 QUEUE = {"render", "go"}                                          # 只排队，不启动渲染
-ALLOWED = {"check", "character", "shots", "particles", "physics", "bake", "record", "stills", "preflight"} | BUILD | QUEUE
+ALLOWED = {"check", "character", "shots", "particles", "cuts", "physics", "bake", "record", "stills", "preflight"} | BUILD | QUEUE
 DRAW = {"stills", "materials", "post", "preflight", "go"}         # 需要显卡画图或编译着色器的步骤；其余用 -nullrhi
 # -ExecCmds 里不能有空格和逗号（UE 5.8 实测：脚本路径带空格时，加引号也不执行），所以路径和代码都放在环境变量里
 BOOT = "exec(__import__('os').environ['MMDKIT_BOOT'])"
 BOOT_CODE = "import os, runpy; runpy.run_path(os.environ['MMDKIT_RUN'], run_name='__main__')"
 WRITES = {"bake", "particles"} | BUILD | QUEUE                                  # 不加 --save 也会写工程
-SAVES = {"physics", "shots", "preflight"}                         # 加了 --save 才写
+SAVES = {"physics", "shots", "cuts", "preflight"}                         # 加了 --save 才写
 
 
 def find_uproject(cfg):

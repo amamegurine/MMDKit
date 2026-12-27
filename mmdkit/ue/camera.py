@@ -13,7 +13,7 @@ import os
 import unreal
 
 from ..timeline import vmd_to_seq_frame, seq_to_vmd_time, check_shots, audio_section
-from ..vmd import read_camera, scaled_shots, camera_pose, anchor_point, anchor_pose, AxisMap
+from ..vmd import read_camera, scaled_shots, report_suspect_cuts, camera_pose, anchor_point, anchor_pose, AxisMap
 from ..ledger import Ledger
 from .base import load_managed_world_partition_actors, EAS, EAL, AT, LSE, find_actor, find_binding, bindings_for_actor, ensure_writable, save_current_level, ticks_per_frame
 from .lifecycle import reuse_or_spawn, ensure_binding, replace_tracks, replace_sections, destroy_managed_actor, refresh_sequencer
@@ -160,6 +160,7 @@ def plan(cfg, report):
     if merged:
         report.error_many(f"{fps}fps 下两个切点落在同一帧（镜头短于 1 个序列帧）", [f"VMD {c} → 序列 {f}" for c, f in merged],
                           "提高 timing.fps，或把这些切点写进 camera.cuts_removed", level="warn")
+    report_suspect_cuts(keys, report, cfg.get("camera.cuts_removed", []) or [])
     report.error_many("镜头区间异常", check_shots(shots))
     labels = cfg.get("actors.cameras", []) or []
     report.info(f"镜头时间：VMD {vmd_fps}fps → Sequencer {fps}fps，帧 0～{shots[-1][1]}")

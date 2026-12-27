@@ -1,4 +1,4 @@
-# tools/check_project.py — 离线检查（不需要 UE）：配置检查 + PMX 材质清单 + 材质方案
+# tools/check_project.py — 离线检查（不需要 UE）：配置检查 + PMX 材质清单 + 材质方案 + 镜头 VMD 里可疑的切镜
 #
 # 用法（普通 Python 3.11+；3.10 及以下需要 pip install tomli）：
 #   python tools/check_project.py projects/<项目>/project.toml [--alpha] [--out 方案.json]
@@ -16,6 +16,7 @@ from mmdkit.config.validate import validate             # noqa: E402
 from mmdkit.pmx.inventory import build_inventory        # noqa: E402
 from mmdkit.style.resolve import resolve_all            # noqa: E402
 from mmdkit.report import Report                        # noqa: E402
+from mmdkit.vmd import read_camera, report_suspect_cuts # noqa: E402
 
 
 def main(argv):
@@ -35,6 +36,13 @@ def main(argv):
     for s in plan["materials"]:
         r.info(f"#{s['index']:02d} {s['name'][:26]:26s} {s['model']:13s} {s['blend']:11s}{' 双面' if s['two_sided'] else ''}"
                f"{' +描边' if s['outline'].get('enabled') else ''}")
+    vmd = cfg.get("paths.camera_vmd")
+    if vmd:
+        try:
+            keys, _ = read_camera(vmd, r)
+            report_suspect_cuts(keys, r, cfg.get("camera.cuts_removed", []) or [])
+        except (OSError, ValueError) as e:
+            r.warn(f"读不到镜头 VMD，没有检查切镜：{e}")
     if out:
         with open(out, "w", encoding="utf-8") as fh:
             json.dump(dict(inventory=inv, plan=plan), fh, ensure_ascii=False, indent=1, default=str)

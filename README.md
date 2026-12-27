@@ -108,6 +108,7 @@ The agent stops a few times to show you the result, and ends when the render que
 | `post` | Post process volume, rim light, mask, contact shadow | Yes |
 | `shots` | Shows and hides characters and sets per shot | Yes |
 | `particles` | Niagara particles: shed from hair and skirts, glints on an object, a burst that scatters and fades | Yes |
+| `cuts` | Before high frame rate output, fixes keys that would leave one blurred picture at each cut | Yes |
 | `record` | Plays every frame and records the bones (background only) | Cache only |
 | `bake` | Writes the recording to an animation and switches to it | Yes |
 | `physics` | Shows or switches between baked and live physics | When switching |
@@ -117,6 +118,7 @@ The agent stops a few times to show you the result, and ends when the render que
 | `go` | Preflight, queue, then checks the queue | Queue |
 
 `shots`, `bake` and `physics` only save the sequence and the level with `--save`. The animation made by `bake` is always saved.
+`cuts` only changes how keys interpolate, and saves the sequence only with `--save`.
 `particles` only saves the sequence with `--save`; the particle assets are always saved. Building them needs the engine's NiagaraToolsets plugin. Background runs load it for you. Rendering does not need it.
 No step starts the final render.
 
@@ -124,13 +126,15 @@ No step starts the final render.
 
 | Tool | What it does |
 |---|---|
-| `tools/check_project.py` | Checks the config and prints the material plan |
+| `tools/check_project.py` | Checks the config, prints the material plan, warns about suspicious camera cuts |
 | `tools/check_fbx.py` | Checks a character FBX before import |
 | `tools/ue_headless.py` | Runs steps in Unreal in the background, several at once if they only read |
 | `tools/check_takes.py` | Finds jumps and strands passing through the arms, compares recordings |
 | `tools/plan_key_light.py` | Picks a key light direction for each shot from the face and the camera |
 | `tools/contact_sheet.py` | Puts the check pictures on one page and marks dark faces |
-| `tools/finish_frames.py` | Looks for missing or broken frames and prints the ffmpeg command |
+| `tools/watch_render.py` | Watches a render: progress and time left, and stops with a message on a stall, a broken picture or a full disk |
+| `tools/finish_frames.py` | Looks for missing or broken frames and prints the ffmpeg command; can put captions in front of and behind the character |
+| `tools/check_video.py` | Compares the finished video with the rendered pictures: shifted or repeated pictures, black frames, sound out of sync |
 | `tools/classify_ue_log.py` | Sorts the shader messages in an Unreal log |
 | `tools/ue_mcp_scan.py` | Asks the editor about its features through Unreal's MCP server (read only) |
 
@@ -158,6 +162,7 @@ More documents, all in Chinese:
 - To record and bake, the motion has to be sampled at the same rate as `timing.fps`
 - Check pictures come from a scene capture and differ slightly from the final render
 - Without a VMD camera, list the cut frames in `camera.cuts`. Automatic detection misses cuts where the camera barely moves
+- In a VMD camera, only keys one frame apart count as a cut. Cuts spread over 2–3 frames and cameras baked on every frame only give a warning; fix the camera file yourself
 - The agent skill has not been used for a whole video yet
 
 ## Tests
@@ -170,8 +175,9 @@ These run without Unreal. The code in `mmdkit/ue/` has to be checked in the edit
 
 ## Related projects
 
-- [Miyura](https://github.com/amamegurine/Miyura): physics for hair and skirts, with an Unreal plugin. This is the plugin the record and bake steps were tested with
+- [Miyura](https://github.com/amamegurine/Miyura): physics for hair and skirts, with an Unreal plugin. This is the plugin the record and bake steps were tested with. [Compare with and without it](https://utautai.org/miyura/)
 - [mmd-kinematics](https://github.com/amamegurine/mmd-kinematics): works out MMD bone poses from PMX and VMD files in plain Python, IK included, without opening Blender or Unreal. MMDKit does not depend on it
+- [utautai.org](https://utautai.org/): the author's site, with videos made with MMDKit
 
 ## License
 

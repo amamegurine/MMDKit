@@ -88,7 +88,8 @@ py -X utf8 tools/contact_sheet.py <小图文件夹> --project <project.toml>
 
 ## 6. 排队
 
-1. `HL preflight`，修到错误 0。
+1. 要出 60 帧：写 `output_fps = 60`，跑 `HL cuts --dry-run`，确认后 `HL cuts --save`。
+   `HL preflight`，修到错误 0。
 2. `HL go`。队列存成 `<content_root>/MRQ_<项目名>`。
 3. 告诉用户：打开编辑器 → 影片渲染队列 → 载入这个队列 → 点「渲染（本地）」。先渲几秒，量出每帧时间和图片大小，再决定渲全片。
 
@@ -96,5 +97,7 @@ py -X utf8 tools/contact_sheet.py <小图文件夹> --project <project.toml>
 
 ## 7. 渲染之后
 
-`py -X utf8 tools/finish_frames.py <project.toml>` 检查缺帧和坏帧，把打印的 ffmpeg 命令交给用户。
+`py -X utf8 tools/finish_frames.py <project.toml>` 检查缺帧和坏帧，把打印的 ffmpeg 命令交给用户。要叠歌词或 PV 素材就先填 `[overlay]`（`docs/workflow.md` §8）。
+合成后跑 `py -X utf8 tools/check_video.py <project.toml> <视频.mp4>`，退出码 0 才算完成。
+用户开始渲染后想有人盯着，就在后台跑 `py -X utf8 tools/watch_render.py <project.toml>`。
 提醒用户在投稿说明里写上模型、动作、镜头、音乐的署名。

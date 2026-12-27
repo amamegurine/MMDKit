@@ -340,6 +340,46 @@ class TestVmdRobust(unittest.TestCase):
             self.assertEqual(scaled_shots(keys, 60, 30), [(0, 21), (22, 22)])   # 10→11 相邻 = 第 11 帧切镜 → 序列第 22 帧
 
 
+class TestSuspectCuts(unittest.TestCase):
+    """疑似切镜只提醒：漏掉的（隔 2～3 帧却突然大变）和逐帧烘焙的（每帧都被当成切镜）"""
+    @staticmethod
+    def _k(frame, ry=0.0, x=0.0):
+        return dict(frame=frame, dist=-30.0, target=(x, 10.0, 0.0), rot=(0.0, math.radians(ry), 0.0), fov=30, interp=bytes((20, 107, 20, 107)) * 6)
+
+    def test_missed_cut(self):
+        from mmdkit.vmd import suspect_cuts
+        k = self._k
+        for gap, want in ((1, []), (2, [(30, 32)]), (3, [(30, 33)]), (4, [])):      # 1 = 正常切镜；4 帧以上当作甩镜头
+            m, baked = suspect_cuts([k(0), k(30, 2), k(30 + gap, 60), k(70, 62)])
+            self.assertEqual(([(a, b) for a, b, _ in m], baked), (want, []), gap)
+
+    def test_not_a_cut(self):
+        from mmdkit.vmd import suspect_cuts
+        k = self._k
+        self.assertEqual(suspect_cuts([k(0), k(30), k(32, 3), k(60, 3)]), ([], []))              # 变化小
+        self.assertEqual(suspect_cuts([k(i * 2, i * 12) for i in range(12)]), ([], []))           # 一直在快速转
+        self.assertEqual(suspect_cuts([k(0), k(30), k(31, 90), k(33, 91), k(60, 95)]), ([], []))  # 正常切镜刚过
+
+    def test_baked(self):
+        from mmdkit.vmd import suspect_cuts
+        k = self._k
+        keys = [k(i, i * 0.5 + (90 if i >= 40 else 0)) for i in range(80)]
+        self.assertEqual(suspect_cuts(keys), ([], [(0, 79, 78, [40])]))
+        self.assertEqual(suspect_cuts(keys, remove=[f for f in range(1, 80) if f != 40]), ([], []))   # 误判的都已合并掉
+        self.assertEqual(suspect_cuts([k(i, i * 70) for i in range(20)]), ([], []))                   # 每帧大变 = 故意的闪切
+
+    def test_report_only_warns(self):
+        from mmdkit.vmd import report_suspect_cuts, detect_cuts
+        k = self._k
+        keys = [k(0), k(30, 2), k(32, 60), k(70, 62)]
+        r = Report("t"); report_suspect_cuts(keys, r)
+        self.assertEqual((len(r.warnings), len(r.errors)), (1, 0))
+        self.assertIn("30→32", r.warnings[0])
+        self.assertEqual(detect_cuts(keys), [(0, 70)])                    # 镜头分段不受影响
+        r = Report("t"); report_suspect_cuts([k(0), k(30), k(31, 60), k(70, 62)], r)
+        self.assertEqual(r.warnings, [])
+
+
 class TestReport(unittest.TestCase):
     def test_summary_once_and_aggregate(self):
         import io, contextlib
@@ -1613,14 +1653,106 @@ class TestFinishFramesCli(_ToolProject):
         self.assertEqual(r.returncode, 1); self.assertIn("少 2 张", r.stdout)
 
 
+    def overlay(self, **o):
+        path = self.project(10); front = os.path.join(self.d, "上.avi"); _w(front, "x"); o.setdefault("front", front)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write("\n[style_overrides.render]\nresolution = [2560, 1440]\noutput_fps = 60\n[overlay]\n" + "".join(f"{k} = {v!r}\n" for k, v in o.items()))
+        return path
+
+    def test_overlay(self):
+        self.frames(range(20)); behind = os.path.join(self.d, "下.avi"); _w(behind, "x")
+        r = self.cli(self.overlay()); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("-map '[v]' -filter_complex", r.stdout); self.assertIn("scale=2560:1440", r.stdout); self.assertNotIn("alphamerge", r.stdout)
+        r = self.cli(self.overlay(behind=behind)); self.assertEqual(r.returncode, 2); self.assertIn("需要人物遮罩", r.stdout)
+        masks = os.path.join(self.d, "out", "FinalImageM_Matte"); os.makedirs(masks)
+        for n in range(19): shutil.copy(os.path.join(self.d, "out", "FinalImage", f"{n:04d}.png"), masks)
+        r = self.cli(self.overlay(behind=behind)); self.assertEqual(r.returncode, 1); self.assertIn("人物遮罩缺 1 张：19", r.stdout)
+        shutil.copy(os.path.join(self.d, "out", "FinalImage", "0019.png"), masks)
+        r = self.cli(self.overlay(behind=behind, offset_frames=-5)); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for part in ("alphamerge", "trim=start_frame=5,", "FinalImageM_Matte", "[3:v]"): self.assertIn(part, r.stdout)
+
+
+import contextlib                                                                                    # noqa: E402
+import io                                                                                            # noqa: E402
+import shutil                                                                                        # noqa: E402
+
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import check_video                                                                                   # noqa: E402
+import watch_render                                                                                  # noqa: E402
+from mmdkit import cutkeys                                                                           # noqa: E402
+
+
+class TestCutKeys(unittest.TestCase):
+    def test_jump(self):
+        flat = [(f, 100.0 if f < 10 else 500.0, False) for f in range(20)]
+        self.assertEqual(cutkeys.jumps(flat, {10}), {9}); self.assertEqual(cutkeys.jumps(flat, {12}), set())      # 不在切镜处不管
+        self.assertEqual(cutkeys.jumps([(f, float(f), False) for f in range(20)], {10}), set())                   # 跨过切镜照常运动
+        self.assertEqual(cutkeys.jumps([(0, 1.0, False), (10, 5.0, False)], {10}), set())                         # 不是相邻两帧：有意的渐变
+        self.assertEqual(cutkeys.jumps([(9, 1.0, False), (10, 5.0, False)], {10}), {9})
+
+    def test_jump_during_fast_push(self):
+        """真实数值：切之前镜头在猛推，对焦每帧本来就变很多"""
+        focus = [389.384, 414.528, 459.832, 642.648, 114.625, 657.504, 719.962, 749.583]
+        self.assertEqual(cutkeys.jumps([(15 + i, v, False) for i, v in enumerate(focus)], {19}), {18})
+        turn = [math.sin(f / 5) for f in range(60)]                                                               # 来回摆的头：每一帧当切镜都不该误报
+        self.assertEqual(cutkeys.jumps([(f, v, False) for f, v in enumerate(turn)], set(range(60))) - {0, 58}, set())
+
+    def test_channels_hold_together(self):
+        red = [(8, 1.0, False), (9, 1.0, False), (10, 0.2, False)]; blue = [(8, .5, False), (9, .5, False), (10, .5, False)]
+        self.assertEqual(cutkeys.to_hold({"R": red, "B": blue}, {10}), {"R": [9], "B": [9]})
+        done = [(f, v, f == 9) for f, v, _ in red]
+        self.assertEqual(cutkeys.to_hold({"R": done}, {10}), {})                                                  # 已经是保持的不再列
+
+
+class TestCheckVideo(unittest.TestCase):
+    def pics(self, n):
+        import random
+        rnd = random.Random(2); return [bytes(rnd.randrange(20, 230) for _ in range(400)) for _ in range(n)]
+
+    def test_shift_and_repeat(self):
+        p = self.pics(20); look = lambda v: check_video.judge([(k, *check_video.best_shift(v, p[k], k)) for k in range(len(v) - 2)])
+        self.assertEqual(look(p), (None, [])); self.assertEqual(look(p[1:]), (-1, [])); self.assertEqual(look(p[:1] + p), (1, []))
+        self.assertEqual(look([bytes(x + 5 for x in f) for f in p]), (None, []))                                  # 整体亮一点不算错
+        blank = [bytes((x * 37 + (x % 7) * k) % 211 + 20 for x in range(400)) for k in range(20)]; text = blank[:10] + [bytes([255] * 120) + f[120:] for f in blank[10:]]
+        self.assertEqual(check_video.judge([(10, *check_video.best_shift(text, blank[10], 10))]), (None, []))     # 第 10 张起跳出一块大字
+        self.assertEqual(check_video.stuck(p), []); self.assertEqual(check_video.stuck(p[:10] + [p[9]] + p[11:]), [10])
+
+    def test_sound_lag(self):
+        import random
+        from array import array
+        rnd = random.Random(1); a = array("h", (rnd.randrange(-9000, 9000) for _ in range(check_video.RATE * 8)))
+        late = array("h", [0] * 42) + a                                                                           # 21 毫秒
+        self.assertEqual(check_video.lag(memoryview(a), memoryview(late), 2, 2, seconds=1), 21.0)
+        self.assertIsNone(check_video.lag(memoryview(array("h", [0] * len(a))), memoryview(a), 2, 2, seconds=1))
+
+
+class TestWatchRender(TestFinishFramesCli):
+    test_command_and_audio_offset = test_missing_and_broken = test_overlay = None
+
+    def watch(self, step, *args):
+        """step(第几次等待)：模拟渲染写图；时间每次走 60 秒"""
+        clock = [__import__("time").time()]; count = [0]
+
+        def sleep(_): count[0] += 1; clock[0] += 60; step(count[0])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out): code = watch_render.main([self.project(10), "--free", "0", *args], sleep=sleep, now=lambda: clock[0])
+        return code, out.getvalue()
+
+    def test_done_stall_broken(self):
+        code, text = self.watch(lambda k: self.frames(range(k * 5))); self.assertEqual(code, 0, text); self.assertIn("渲完了：20 张", text)
+        shutil.rmtree(os.path.join(self.d, "out"))
+        code, text = self.watch(lambda k: self.frames(range(3))); self.assertEqual(code, 1); self.assertIn("没有新图片，停在第 3 张", text)
+
+        def broken(k):
+            open(os.path.join(self.frames(range(k * 5)), "0001.png"), "wb").close()
+        shutil.rmtree(os.path.join(self.d, "out")); code, text = self.watch(broken); self.assertEqual(code, 1); self.assertIn("坏图", text)
+
+
 # ---------------------------------------------------------------------------------------------
 # 联系表、换人换景、配置检查、scene 合并、后台启动器（都不启动 UE）
 # ---------------------------------------------------------------------------------------------
-import contextlib                                                                                    # noqa: E402
-import io                                                                                            # noqa: E402
 from unittest import mock                                                                            # noqa: E402
 
-sys.path.insert(0, os.path.join(ROOT, "tools"))
 import contact_sheet                                                                                 # noqa: E402
 import ue_headless                                                                                   # noqa: E402
 from mmdkit import particles                                                                         # noqa: E402

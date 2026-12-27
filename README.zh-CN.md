@@ -108,6 +108,7 @@
 | `post` | 后期盒子、边缘光、遮罩、接地影 | 是 |
 | `shots` | 按镜头显示或隐藏角色和场景 | 是 |
 | `particles` | Niagara 粒子：从头发和裙子洒落、物体上的闪光、散落消失 | 是 |
+| `cuts` | 出高帧率之前，修好切镜处会糊一张的关键帧 | 是 |
 | `record` | 逐帧播放并录下骨骼（只能后台） | 只写缓存 |
 | `bake` | 把录制写成动画并切换过去 | 是 |
 | `physics` | 查看或切换固定动画和实时物理 | 切换时写 |
@@ -117,6 +118,7 @@
 | `go` | 先检查，再排队，最后检查队列 | 队列 |
 
 `shots`、`bake`、`physics` 加 `--save` 才会保存序列和关卡；`bake` 生成的动画总会存盘。
+`cuts` 只改关键帧的插值方式，加 `--save` 才会保存序列。
 `particles` 加 `--save` 才会保存序列，粒子资产总会存盘。搭建时要用引擎自带的 NiagaraToolsets 插件，后台运行会自动加载；渲染时不需要。
 任何步骤都不会启动正式渲染。
 
@@ -124,13 +126,15 @@
 
 | 工具 | 作用 |
 |---|---|
-| `tools/check_project.py` | 检查配置，列出材质方案 |
+| `tools/check_project.py` | 检查配置，列出材质方案，提醒镜头里可疑的切镜 |
 | `tools/check_fbx.py` | 导入前检查角色 FBX |
 | `tools/ue_headless.py` | 在后台运行引擎里的步骤，只读的可以同时跑几个 |
 | `tools/check_takes.py` | 找录制里的跳动和穿手臂，对比几条录制 |
 | `tools/plan_key_light.py` | 按脸和镜头的朝向，给每个镜头挑主光方向 |
 | `tools/contact_sheet.py` | 把检查小图排成一页，标出偏暗的脸 |
-| `tools/finish_frames.py` | 找缺失或损坏的图片，打印 ffmpeg 命令 |
+| `tools/watch_render.py` | 盯着渲染：报进度和剩余时间，卡住、出坏图、磁盘快满时提醒 |
+| `tools/finish_frames.py` | 找缺失或损坏的图片，打印 ffmpeg 命令；可以把字幕叠到人物前面和后面 |
+| `tools/check_video.py` | 拿合成好的视频和渲染图片对比：错位、重复的画面、黑帧、音画不同步 |
 | `tools/classify_ue_log.py` | 给引擎日志里的着色器信息分类 |
 | `tools/ue_mcp_scan.py` | 通过引擎的 MCP 服务查询编辑器功能（只读） |
 
@@ -158,6 +162,7 @@
 - 录制和烘焙时，动作的采样帧率要和 `timing.fps` 相同
 - 检查小图来自场景捕捉，和最终渲染有细微差别
 - 没有 VMD 镜头时，要把切换帧写进 `camera.cuts`；自动识别会漏掉机位几乎不变的切换
+- VMD 镜头里，两个关键帧相差 1 帧才算切镜。隔 2～3 帧的切镜和逐帧烘焙的镜头只会提醒，要自己改镜头文件
 - agent 用的 skill 还没有完整做过一支片子
 
 ## 测试
@@ -170,8 +175,9 @@ python tests/run_tests.py
 
 ## 相关项目
 
-- [Miyura](https://github.com/amamegurine/Miyura)：头发和裙子的物理，带虚幻引擎插件。录制和烘焙就是用它测的
+- [Miyura](https://github.com/amamegurine/Miyura)：头发和裙子的物理，带虚幻引擎插件。录制和烘焙就是用它测的。[左右拖动看有没有物理的区别](https://utautai.org/miyura/)
 - [mmd-kinematics](https://github.com/amamegurine/mmd-kinematics)：纯 Python 读 PMX 和 VMD，算出每根骨骼的姿势（包括 IK），不用打开 Blender 或虚幻引擎。MMDKit 不依赖它
+- [utautai.org](https://utautai.org/)：作者的网站，有用 MMDKit 做的视频
 
 ## 许可证
 

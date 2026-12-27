@@ -112,6 +112,72 @@ def detect_cuts(keys, gap=1, remove=()):
     return [(bounds[i], bounds[i + 1] - 1) for i in range(len(bounds) - 1) if bounds[i + 1] > bounds[i]]
 
 
+# 疑似切镜的判断：只提醒，不改镜头
+JUMP_DEG = 10.0      # 画面变化超过这么多「度」才算大
+JUMP_RATIO = 2.0     # 还要比前后每帧的变化大这么多倍；快速甩镜头前后也在动，不算
+MAX_GAP = 3          # 关键帧最多隔几帧还可能是切镜；再长的多半是真的在甩镜头
+BAKED_RUN = 5        # 连着这么多个逐帧关键帧，才可能是烘焙过的镜头
+BAKED_DEG = 5.0      # 逐帧的变化多半小于这个值才算烘焙；每帧都大变的是故意做的闪切
+
+
+def _view(s):
+    dist, tgt, (rx, ry, _), fov = s
+    vd = (-math.sin(ry) * math.cos(rx), math.sin(rx), math.cos(ry) * math.cos(rx))
+    return tuple(tgt[i] + vd[i] * dist for i in range(3)), vd, abs(dist), fov
+
+
+def view_change(a, b):
+    """两个镜头状态（sample 的返回值）差多少，折成度：朝向、机位（相对拍摄距离）、视角里取最大的。滚转不算"""
+    p, v, da, fa = _view(a)
+    q, w, db, fb = _view(b)
+    turn = math.degrees(math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(v, w))))))
+    move = math.degrees(math.atan2(math.dist(p, q), max(min(da, db), 10.0)))
+    return max(turn, move, abs(fa - fb))
+
+
+def suspect_cuts(keys, remove=()):
+    """按「关键帧只差 1 帧 = 切镜」判断时可能出错的地方，帧号都是 VMD 帧。返回 (missed, baked)：
+    missed = [(前, 后, 变化度数)]：两个关键帧隔 2～MAX_GAP 帧，画面却突然大变，可能是漏掉的切镜
+    baked  = [(起, 止, 误当成切镜的帧数, [像真切镜的帧])]：逐帧都有关键帧，几乎每帧都会被当成切镜"""
+    st = [(k["dist"], k["target"], k["rot"], k["fov"]) for k in keys]
+    fr = [k["frame"] for k in keys]
+    cuts = {b for a, b in zip(fr, fr[1:]) if b - a == 1}
+    missed = []
+    for i in range(len(fr) - 1):
+        a, b = fr[i], fr[i + 1]
+        if not 2 <= b - a <= MAX_GAP: continue
+        d = view_change(st[i], st[i + 1])
+        near = [view_change(sample(keys, a - 1), st[i])] if i and a not in cuts else []
+        near += [view_change(st[i + 1], sample(keys, b + 1))] if i + 2 < len(fr) and b + 1 not in cuts else []
+        if d > JUMP_DEG and d / (b - a) > JUMP_RATIO * max(near, default=0.0): missed.append((a, b, d))
+    baked, i = [], 0
+    while i < len(fr):
+        j = i
+        while j + 1 < len(fr) and fr[j + 1] - fr[j] == 1: j += 1
+        if j - i + 1 >= BAKED_RUN:
+            ch = [view_change(st[n], st[n + 1]) for n in range(i, j)]
+            if sorted(ch)[len(ch) // 2] < BAKED_DEG:
+                real = [fr[i + n + 1] for n, d in enumerate(ch) if d > JUMP_DEG
+                        and d > JUMP_RATIO * max(ch[max(n - 1, 0):n] + ch[n + 1:n + 2], default=0.0)]
+                wrong = set(fr[i + 1:j + 1]) - set(real) - set(remove)
+                if wrong: baked.append((fr[i], fr[j], len(wrong), real))
+        i = j + 1
+    return missed, baked
+
+
+def report_suspect_cuts(keys, report, remove=()):
+    """把 suspect_cuts 的结果写成警告。只提醒，不改镜头"""
+    missed, baked = suspect_cuts(keys, remove)
+    report.error_many("疑似漏掉的切镜（VMD 帧）", [f"{a}→{b}（变化 {d:.0f} 度）" for a, b, d in missed],
+                      "只有关键帧相差 1 帧才当成切镜，这几处隔了 2～3 帧，现在会连续移动过去。是切镜就在 MMD 里把两个关键帧挪到相邻两帧；"
+                      "是快速甩镜头就不用管", limit=20, level="warn")
+    if baked:
+        real = [f for b in baked for f in b[3]]
+        report.error_many("镜头逐帧都有关键帧（多半烘焙过），几乎每帧都会被当成切镜；VMD 帧段", [f"{a}～{b}（误判 {n} 帧）" for a, b, n, _ in baked],
+                          f"请换没有烘焙过的镜头文件。按画面变化看，这些段里像真切镜的有 {len(real)} 处"
+                          + (f"：{'、'.join(map(str, real[:30]))}{' …' if len(real) > 30 else ''}" if real else ""), level="warn")
+
+
 def scaled_shots(keys, sequence_fps, vmd_fps=30.0, remove=(), merged_out=None):
     """把 MMD 帧域中的切点换算成 Sequencer 帧域，返回含两端的镜头区间。
     换算规则见 timeline.py（有理数 ceil；整数倍率时与按倍率相乘完全相同）。

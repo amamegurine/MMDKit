@@ -12,6 +12,7 @@
 #   character   只读：已导入的骨骼网格体/动画能不能用（骨骼名、材质槽 ↔ PMX、Morph、骨架、动画长度、导入设置）
 #   shots       按 [switch] 在镜头切换处换角色、换场景
 #   particles   按 [[particles]] 建 Niagara 粒子并放进序列（要引擎插件 NiagaraToolsets，只在搭建时用）
+#   cuts        高帧率出片前：把切镜前一帧的关键帧改成「保持」（只改插值方式）
 #   physics     头发 / 布料物理：--mode=status（只看）| baked（固定动画）| live（实时物理）
 #   bake        把录好的物理写成动画并切到固定动画
 #   record      录物理（只能由 tools/ue_headless.py 启动）：--take= --range=起-止 --actor= --setup=<脚本.py>
@@ -21,7 +22,7 @@
 #   go          preflight(pre) → render 排队 → preflight(queue)；任何一段失败都停下。从不启动渲染
 # 每个修改步骤都分「计划 → 执行」：计划阶段做全部只读检查（定位、绑定、API、范围、骨骼采样验证），
 #   计划有错误就不执行任何写入。--dry-run = 只跑计划阶段。read_only 项目只能 Dry Run / check / preflight。
-# --save：shots / physics / bake 保存序列和关卡，particles 保存序列；preflight / go 保存本项目内容路径下的未保存资产 + 当前关卡（不会保存其他未保存的工作）。
+# --save：shots / physics / bake 保存序列和关卡，particles / cuts 保存序列；preflight / go 保存本项目内容路径下的未保存资产 + 当前关卡（不会保存其他未保存的工作）。
 # 每次运行都会重新加载 mmdkit（改了代码不用重启 UE）。日志最后只输出一次汇总。
 import importlib
 import os
@@ -33,7 +34,7 @@ ROOT = os.path.dirname(HERE)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-STEPS = ("check", "character", "materials", "camera", "lighting", "focus", "post", "shots", "particles", "physics", "bake", "record", "stills", "preflight", "render", "go")
+STEPS = ("check", "character", "materials", "camera", "lighting", "focus", "post", "shots", "particles", "cuts", "physics", "bake", "record", "stills", "preflight", "render", "go")
 
 
 def _reload():
@@ -104,6 +105,8 @@ def main(argv):
             from mmdkit.ue import switching; switching.run(cfg, rep, dry, save)
         elif step == "particles":
             from mmdkit.ue import particles; particles.run(cfg, rep, dry, save)
+        elif step == "cuts":
+            from mmdkit.ue import cutkeys; cutkeys.run(cfg, rep, dry, save)
         elif step == "physics":
             from mmdkit.ue import physics; physics.run(cfg, rep, flags.get("mode") or "status", save)
         elif step == "bake":

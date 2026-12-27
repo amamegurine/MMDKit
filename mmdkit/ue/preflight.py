@@ -78,6 +78,12 @@ def check_physics(cfg, report):
         else: report.warn(f"{a['label']}：物理是{'实时计算' if s == 'live' else '混合状态'}，出片结果会随帧率变化；建议先 record → bake")
 
 
+def check_cut_keys(cfg, seq, report):
+    from . import cutkeys
+    try: cutkeys.check(cfg, seq, report)
+    except Exception as e: report.warn(f"没能检查切镜处的关键帧：{type(e).__name__}: {e}")
+
+
 def check_orphan_bindings(seq, report):
     """只读：找出「组件类绑定却没有有效父绑定」的孤儿子绑定（例如删相机后留下的 CameraComponent）。
     UE 5.8.3 实测（2026-10-18）：MRQ 新建任务时对每个镜头 × 每个孤儿报
@@ -218,6 +224,7 @@ def check_pre(cfg, report):
     check_audio(cfg, seq, report)
     check_audio_sync(cfg, report)
     check_physics(cfg, report)
+    check_cut_keys(cfg, seq, report)
     check_orphan_bindings(seq, report)
     check_motion_blur(cfg, report)
     check_vsm(cfg, char, report)

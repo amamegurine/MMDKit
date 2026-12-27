@@ -109,7 +109,9 @@ py "<MMDKit>/scripts/ue_run.py" "<project.toml>" <步骤> --dry-run
 | 8.8 | `stills --frames=…` | 镜头和序列一致，画面里没有编辑器自带的物体 |
 | 8.10 | 单相机工程写 `camera.cuts` 后跑 `focus`、`lighting` | 每个硬切前一帧的对焦和灯光关键帧是「保持」；`shot_overrides` 按镜头生效 |
 | 8.11 | 填 `[[particles]]` 后跑 `particles --save`，再渲几帧 | 光点只在写的帧段里出现；从写的骨骼散出，原点附近没有一小团；`glint` 在物体表面，亮起后熄灭 |
+| 8.12 | 写 `camera.cuts` 和 `output_fps = 60` 后跑 `preflight --stage=pre`，再跑 `cuts` 两次 | 体检会提醒切镜处的关键帧；`cuts` 第二次报「不用改」 |
 | 8.9 | `[style_overrides.render] output_fps = 60` 后 `render` | 队列里「使用自定义帧率」打开，值是 60 |
 
 在 UE 5.8 上实测过 8.1～8.9（两个角色、4892 帧、30 fps 序列）。8.9 渲过 4 段各 1 秒：每段 60 张，帧号连续。
+8.12 实测过提醒和修改（94 个切镜），修改后立即复查没有遗漏。加 `--save` 存盘后重新启动 UE 再跑一次，报「不用改」。`camera --dry-run` 对隔 2 帧的切镜和逐帧烘焙的镜头都给出了提醒。
 后台保存关卡已实测。`bake --save` 和 `shots --save` 用的是同一个保存函数，没有单独实测。

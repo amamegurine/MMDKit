@@ -19,7 +19,7 @@
 | 5 物理 | 录头发和裙子，检查，烘焙 | `后台 record` → `tools/check_takes.py` → `ue bake` | 检查退出码 0 |
 | 6 检查 | 整首歌抽帧看画面 | `后台 stills` → `tools/contact_sheet.py` | 没有黑脸、穿模、穿帮 |
 | 7 出片 | 体检、排队、手动渲染 | `ue go`，再点「渲染（本地）」 | 队列体检错误 0 |
-| 8 合成 | 核对图片，合成视频 | `tools/finish_frames.py` | 不缺帧、没有坏帧 |
+| 8 合成 | 核对图片，合成视频，再核对视频 | `tools/finish_frames.py` → `tools/check_video.py` | 不缺帧、没有坏帧，音画对得上 |
 
 ## 1. 准备
 
@@ -105,6 +105,15 @@ python tools/contact_sheet.py <小图文件夹>
 
 想要比动作更高的帧率：在 `[style_overrides.render]` 写 `output_fps = 60`。序列不变，只在帧与帧之间多取画面，动作和镜头是插值出来的。要用整数倍。
 
+出高帧率之前跑一次 `ue cuts`（先 `--dry-run`，再 `--save`）。切镜前一帧和切镜那一帧之间会多出一张画面，对焦、灯光、参数如果在这里插值，这张就是糊的或者光不对。
+工具自己写的对焦和灯光已经处理好了，这一步管的是你自己加的轨道。`preflight` 也会查，有问题会提醒。改过序列以后要再跑一次。
+
+渲染开始后可以让它盯着，卡住、出坏图、磁盘快满时会停下来说明原因：
+
+```text
+python tools/watch_render.py <project.toml>
+```
+
 ## 8. 合成
 
 ```text
@@ -112,6 +121,54 @@ python tools/finish_frames.py <project.toml>
 ```
 
 它检查图片有没有缺、有没有坏，再打印一条 ffmpeg 命令。它自己不运行 ffmpeg。
+
+合成完再查一遍成片：
+
+```text
+python tools/check_video.py <project.toml> <视频.mp4>
+```
+
+它抽查视频和渲染图片是不是同一张，整片找重复的画面和黑帧，再比声音。要完整解码一遍视频，三分钟的 1440p 片子要一两分钟。
+
+### 字幕叠到人物前后
+
+歌词、PV 素材在外面叠，不用搬进 UE：改字不用重新渲染。素材要带透明通道。
+
+```toml
+[overlay]
+front = '<素材>\前.avi'       # 盖在人物前面
+behind = '<素材>\后.avi'      # 在人物身后，要有人物遮罩
+offset_frames = 0             # 素材第 0 帧对到画面开头后第几帧（序列帧率）；负数 = 剪掉素材开头
+# matte = "FinalImageM_…"    # 遮罩文件夹名；只有一个时不用写
+# fps = 30                   # 素材帧率；不写就和 timing.fps 相同
+```
+
+写好后照常跑 `finish_frames.py`，打印的命令里就带上了叠加。
+
+人物遮罩由渲染顺带输出：风格里开 `[post.matte]`，跑 `post`，再写 `extra_passes = ["matte"]`。遮罩和画面用同样的采样，头发的动态模糊边缘也对得上。
+
+正片已经渲完、只缺遮罩时可以单独补渲：输出换一个文件夹，把不影响轮廓的都关掉，会快很多。补完把遮罩文件夹放到主通道旁边。
+
+```toml
+[style_overrides.render]
+extra_passes = ["matte"]
+[style_overrides.render.cvars]
+"r.DynamicGlobalIlluminationMethod" = 0
+"r.ReflectionMethod" = 0
+"r.ShadowQuality" = 0
+"r.BloomQuality" = 0
+"r.VolumetricFog" = 0
+"r.AmbientOcclusionLevels" = 0
+"r.MegaLights.Allow" = 0
+"r.DepthOfFieldQuality" = 0
+"r.SSS.Quality" = 0
+```
+
+景深也关了，所以遮罩的边比画面实。人物明显虚掉的镜头不要这样补，和正片一起渲。
+
+### 把几段视频接起来
+
+加片头片尾时，先把每段导成**没有声音**的，接好以后再配上整首歌。带着声音接，画面会比声音晚约 21 毫秒。
 
 投稿说明里写上第 1 步记下的署名。
 
@@ -123,7 +180,11 @@ python tools/finish_frames.py <project.toml>
 | 头发从手臂中间穿过去 | 手臂一帧移动得比碰撞体还远 | 加大手臂碰撞半径，或只重录这个镜头 |
 | 预览越播音乐越对不上 | 编辑器卡顿后引擎误判不同步，重放了音乐 | 按 `preflight` 的提示改 `DefaultEngine.ini`；不影响出片 |
 | 某些镜头脸是黑的 | 主光方向固定，角色转身就背光 | `tools/plan_key_light.py` |
-| 高帧率出片时，每次切镜前有一张糊掉或光不对的画面 | 单相机的序列里工具不知道哪里是硬切，对焦和灯光在切换处插值 | 写全 `camera.cuts`，重跑 `focus` 和 `lighting` |
+| 高帧率出片时，每次切镜前有一张糊掉或光不对的画面 | 切镜前一帧的关键帧还在插值 | 单相机的序列写全 `camera.cuts`，重跑 `focus` 和 `lighting`；自己加的轨道跑 `cuts` |
+| 该切镜的地方，镜头快速滑了过去 | 镜头文件里两个关键帧隔了 2～3 帧，没被当成切镜 | 看 `check_project.py` 或 `camera` 的「疑似漏掉的切镜」提醒，在 MMD 里把两个关键帧挪到相邻两帧 |
+| 几乎每一帧都成了切镜 | 镜头文件烘焙过，逐帧都有关键帧 | 换没有烘焙过的镜头文件 |
+| 视频和音乐差一点点 | 几段带声音的视频直接接在一起 | 先接画面，再配整首歌；用 `check_video.py` 查 |
+| 叠上去的细字发暗、有黑边 | 透明素材缩放前没有预乘，或透明度被乘了两次 | 用 `[overlay]` 生成的命令，不要手写 |
 | 物体表面的闪光一颗都没有 | CPU 粒子读不了没开「允许 CPU 访问」的网格，只在日志里提示 | 用 `particles` 步骤建，它会复制一份可读的网格 |
 | 粒子聚在脸上 | 脸上的骨骼又多又密，取样全部骨骼时占了大半 | 在 `bones` 里只写头发、裙子、袖子 |
 | 换景时闪一下 | 切换帧不在镜头硬切上 | 对照 `ue shots` 的警告改起始帧 |
